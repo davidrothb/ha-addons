@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.8
+
+- Dashboard Snídaně TV (rozvržení 6): okraj kolem celé obrazovky, aby karty nenarážely na kraj
+  projektoru; seznamy kdo co vybral mají odrážky uvnitř karty (na Chromecastu vyčuhovaly ven);
+  počasí ukazuje 7 hodin místo 12, které se do sloupce nevešly.
+- Ukazatel postupu je nižší: u kroků jen čas (datum je vždycky dnešní), „K vyzvednutí“ na jednom řádku.
+
+- Settle Up: útrata objednávky se nezapíše dvakrát, ani když se zaplacení zjistí ze dvou míst naráz
+  nebo se zmáčkne „Zapsat znovu“ během zápisu. Když Settle Up na zápis neodpoví (třeba vypršel čas),
+  nejde to zkusit znovu z doplňku: útrata se mohla zapsat, takže je třeba ji zkontrolovat v Settle Up.
+
 ## 0.18.7
 
 - Dashboard Snídaně TV pro obrazovku 16:9 (rozvržení 5, přepíše se při startu, pokud nebyl ručně

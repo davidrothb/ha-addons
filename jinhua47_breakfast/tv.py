@@ -17,7 +17,7 @@ DASHBOARD_PATH = "snidane-tv"  # Home Assistant wants a hyphen in a dashboard's 
 VIEW_PATH = "stav"
 # Bump when the layout below changes: the dashboard is rewritten once on the next start, unless the
 # user removed MARKER from it (then it is theirs and stays as it is).
-LAYOUT_VERSION = 5
+LAYOUT_VERSION = 6
 MARKER = "jinhua47_breakfast_layout"
 MEDIA_PLAYER = "media_player.spotify_david_rothbauer"  # media-control card at the bottom
 WEATHER = "weather.home"  # weather-forecast card at the bottom left
@@ -94,10 +94,11 @@ _HEADLINE_CARD = _E + """
 </center>
 """
 
+# "•" paragraphs rather than a Markdown list: the card's list bullets hang outside it on a Chromecast.
 _CHOSEN_CARD = _E + """
 ## Mají vybráno
 {% for p in state_attr(e, 'picks') or [] %}
-- **{{ p.name }}**: {{ p.short or p.text }}
+• **{{ p.name }}**: {{ p.short or p.text }}
 {% else %}
 Zatím nikdo.
 {% endfor %}
@@ -117,7 +118,7 @@ Všichni mají vybráno 🥳
 _ORDER_CARD = _E + """
 ## Objednávka
 {% for p in state_attr(e, 'picks') or [] %}
-- **{{ p.name }}**: {{ p.text }}
+• **{{ p.name }}**: {{ p.text }}
 {% endfor %}
 
 **{{ state_attr(e, 'items') or 0 }} ks, {{ state_attr(e, 'total') or 0 }} NT$**
@@ -160,7 +161,7 @@ def dashboard_config() -> dict:
             "show_current": True,
             "show_forecast": True,
             "forecast_type": "hourly",
-            "forecast_slots": 12,
+            "forecast_slots": 7,
         }),
     ]
     right = [
@@ -170,7 +171,9 @@ def dashboard_config() -> dict:
         }),
         _when(["approved", "ordered", "awaiting_payment", "paid", "ready"], _markdown(_ORDER_CARD)),
         _shown(MEDIA_PLAYER, {"type": "media-control", "entity": MEDIA_PLAYER}),
-        {"type": WHITE_THEME_TYPE},  # invisible: forces white over the HA theme
+        # Invisible: white over the HA theme, and a margin round the view (a panel view has none and a
+        # projector cuts off the edges), which it sets on the outer stack itself.
+        {"type": WHITE_THEME_TYPE, "padding": "16px 32px"},
     ]
     return {
         MARKER: LAYOUT_VERSION,

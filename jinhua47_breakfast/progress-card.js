@@ -3,7 +3,7 @@
 // Registered by the Jinhua47 Snídaně add-on (as a data: URL resource); reads the `steps` attribute of the sensor:
 // [{label, done, date: "MM/DD", time: "HH:MM"}], plus `cancelled_at` for a cancelled order.
 // Also "custom:jinhua47-white-theme": an invisible card that makes the dashboard it is on all white,
-// whatever theme Home Assistant (or the Chromecast) uses.
+// whatever theme Home Assistant (or the Chromecast) uses, and with `padding` gives the view a margin.
 class Jinhua47ProgressCard extends HTMLElement {
   setConfig(config) {
     this.config = { entity: "sensor.jinhua47_breakfast", title: "Stav objednávky", ...config };
@@ -23,12 +23,12 @@ class Jinhua47ProgressCard extends HTMLElement {
       this.attachShadow({ mode: "open" });
       this.shadowRoot.innerHTML = `
         <style>
-          ha-card { padding: 24px 32px 28px; }
-          h2 { margin: 0 0 24px; font-size: 1.6em; font-weight: 700; }
+          ha-card { padding: 20px 32px 22px; }
+          h2 { margin: 0 0 18px; font-size: 1.6em; font-weight: 700; }
           .steps { display: grid; gap: 14px; }
           .bar { height: 8px; border-radius: 4px; background: var(--divider-color, #ddd); }
           .done .bar { background: var(--success-color, #43a047); }
-          .label, .time { text-align: center; color: var(--secondary-text-color); font-size: 1.15em; }
+          .label, .time { text-align: center; color: var(--secondary-text-color); font-size: 1.1em; white-space: nowrap; }
           .label { margin-top: 12px; }
           .done .label { color: var(--primary-text-color); }
           .cancelled { color: var(--error-color, #db4437); font-size: 1.3em; text-align: center; }
@@ -59,7 +59,7 @@ class Jinhua47ProgressCard extends HTMLElement {
       label.textContent = step.label;
       const time = document.createElement("div");
       time.className = "time";
-      time.textContent = step.time ? `${step.date} ${step.time}` : " ";
+      time.textContent = step.time || " "; // always today, so the date would only take room
       cell.append(bar, label, time);
       row.append(cell);
     }
@@ -99,22 +99,52 @@ const WHITE_STYLE = `
   html, body, hc-main { background: #ffffff !important; }
 `;
 
+function addWhiteStyle() {
+  if (document.getElementById(WHITE_STYLE_ID)) return;
+  const style = document.createElement("style");
+  style.id = WHITE_STYLE_ID;
+  style.textContent = WHITE_STYLE;
+  document.head.append(style);
+}
+
+function removeWhiteStyle() {
+  document.getElementById(WHITE_STYLE_ID)?.remove();
+}
+
+// The outermost horizontal stack around this card, across shadow roots: the view's whole layout.
+function outerStack(element) {
+  let found = null;
+  for (let node = element; node; node = node.parentNode || node.host) {
+    if (node.tagName === "HUI-HORIZONTAL-STACK-CARD") found = node;
+  }
+  return found;
+}
+
 class Jinhua47WhiteTheme extends HTMLElement {
-  setConfig() {}
+  setConfig(config) {
+    this.config = config || {};
+  }
 
   set hass(hass) {}
 
   connectedCallback() {
     this.style.display = "none";
-    if (document.getElementById(WHITE_STYLE_ID)) return;
-    const style = document.createElement("style");
-    style.id = WHITE_STYLE_ID;
-    style.textContent = WHITE_STYLE;
-    document.head.append(style);
+    addWhiteStyle();
+    // A panel view puts its card right at the screen's edges; the margin goes on the outer stack
+    // (an inline style reaches it, a stylesheet would not get through the shadow roots).
+    const padding = this.config && this.config.padding;
+    if (!padding) return;
+    requestAnimationFrame(() => {
+      const stack = outerStack(this);
+      if (!stack) return;
+      stack.style.display = "block";
+      stack.style.boxSizing = "border-box";
+      stack.style.padding = padding;
+    });
   }
 
   disconnectedCallback() {
-    document.getElementById(WHITE_STYLE_ID)?.remove();
+    removeWhiteStyle();
   }
 
   getCardSize() {
