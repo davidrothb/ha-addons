@@ -1160,7 +1160,7 @@
         : "⚠️ Do Settle Up" + where + " se nezapsalo: " + settled.error;
       suState.className = "notice" + (settled.id ? "" : " warn");
     }
-    document.getElementById("settleup-retry").hidden = !settled || !!settled.id;
+    document.getElementById("settleup-retry").hidden = !settled || !!settled.id || !!settled.uncertain;
   }
 
   // The offered times move on with the clock and depend on the order size: reloaded every minute

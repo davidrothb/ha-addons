@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import menu
 import tv
 from iding import Iding, IdingError
-from settleup import SettleUp, SettleUpError
+from settleup import SettleUp, SettleUpError, SettleUpUncertain
 
 SUPERVISOR = "http://supervisor"
 INGRESS_PROXY_IP = "172.30.32.2"
@@ -332,6 +332,7 @@ class App:
         if self.settings.pop("test_mode", None) is not None:  # test mode was removed in 0.18.3
             self.save_settings()
         self.lock = threading.Lock()
+        self.settleup_busy: set = set()  # ids of orders being written to Settle Up right now
         self.panel_path = ""  # sidebar URL of this add-on, used as the notification tap target
         self._users: tuple[float, list] = (0.0, [])
         self._menu: tuple[float, dict | None] = (0.0, None)
@@ -889,12 +890,23 @@ class App:
 
     def settleup_record(self, order_id) -> None:
         """Write today's paid order to Settle Up once; the outcome is stored with the order."""
-        with self.lock:
+        with self.lock:  # one write per order, even when two threads get here at once
             self.choices()
             order = dict(self.order or {})
             approved = dict(self.approved or {})
-        if order.get("id") != order_id or (order.get("settleup") or {}).get("id"):
-            return
+            settled = order.get("settleup") or {}
+            if order.get("id") != order_id or settled.get("id") or settled.get("uncertain") \
+                    or order_id in self.settleup_busy:
+                return
+            self.settleup_busy.add(order_id)
+        try:
+            self._settleup_write(order, approved)
+        finally:
+            with self.lock:
+                self.settleup_busy.discard(order_id)
+
+    def _settleup_write(self, order: dict, approved: dict) -> None:
+        order_id = order["id"]
         environment = self.settings["settleup"].get("environment", "sandbox")
         account = self.settleup_account(environment)
         try:
@@ -909,7 +921,9 @@ class App:
             )
         except (SettleUpError, OSError, RuntimeError) as exc:  # OSError/RuntimeError: Home Assistant users
             log(f"Settle Up ({environment}): objednávka {order_id} se nezapsala: {exc}")
-            self.set_order(only_id=order_id, settleup={"error": str(exc), "environment": environment})
+            # uncertain: no retry from here, it could add the expense a second time
+            self.set_order(only_id=order_id, settleup={"error": str(exc), "environment": environment,
+                                                       "uncertain": isinstance(exc, SettleUpUncertain)})
             self.notify_orderer(order, f"Do Settle Up se útrata nezapsala: {exc}")
             return
         log(f"Settle Up ({environment}): zapsáno {expense['amount']} NT$ do skupiny {account['group_name']} "
@@ -924,6 +938,10 @@ class App:
         order = self.current_order(("paid", "ready", "closed"))
         if (order.get("settleup") or {}).get("id"):
             raise IdingError("Objednávka už v Settle Up je.")
+        if (order.get("settleup") or {}).get("uncertain"):
+            raise IdingError("Útrata se možná zapsala; zkontroluj Settle Up a případně ji zapiš ručně.")
+        if order["id"] in self.settleup_busy:
+            raise IdingError("Do Settle Up se právě zapisuje.")
         if not self.settings["settleup"].get("enabled"):
             raise IdingError("Settle Up je v nastavení vypnutý.")
         self.settleup_record(order["id"])

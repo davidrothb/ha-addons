@@ -63,6 +63,10 @@ def _request(method: str, url: str, body=None):
         raise SettleUpError("Settle Up vrátil neočekávanou odpověď (ne JSON).") from exc
 
 
+class SettleUpUncertain(SettleUpError):
+    """A write whose outcome is unknown (no answer from Settle Up): it may have gone through."""
+
+
 class SettleUpHTTPError(SettleUpError):
     def __init__(self, code: int, message: str):
         super().__init__(f"Settle Up odpověděl chybou {code}: {message}")
@@ -159,5 +163,13 @@ class SettleUp:
                 "forWhom": [{"memberId": m, "weight": str(w)} for m, w in shares.items() if w],
             }],
         }
-        reply = self.call("POST", f"transactions/{group_id}", transaction) or {}
+        # POST adds a new transaction under a fresh id; nothing existing can be changed or deleted by it.
+        try:
+            reply = self.call("POST", f"transactions/{group_id}", transaction) or {}
+        except SettleUpHTTPError:
+            raise  # Settle Up answered with an error: nothing was written
+        except (SettleUpError, OSError) as exc:  # no answer (e.g. a timeout): it may still have been written
+            raise SettleUpUncertain(
+                f"Settle Up neodpověděl ({exc}), útrata se možná zapsala. Podívej se do Settle Up; "
+                "když tam není, zapiš ji ručně.") from exc
         return reply.get("name") or ""
