@@ -118,6 +118,7 @@ ORDER_REOPENABLE = ("cancelled",)
 ORDER_EVENTS = ("ordered", "paid", "ready", "closed", "cancelled")
 TEMPERATURES = ("iced", "hot")
 SIZES = ("small", "large")
+MAX_EXTRAS = 10  # extras one member may add to a set
 # Settings that were add-on options up to 0.4.0, copied over once.
 MIGRATED_OPTIONS = ("daily_notification_time", "notification_phrases", "page_phrases")
 
@@ -573,7 +574,7 @@ class App:
             info = menu.describe(page_menu, choice) if choice else None
             members.append({"id": user_id, "name": names[user_id], "choice": info})
             if choice:
-                key = (choice["set"], choice["drink"], choice["temp"], choice["size"])
+                key = (choice["set"], choice["drink"], choice["temp"], choice["size"], tuple(menu.extra_key(e) for e in menu.extra_entries(choice)))
                 group = groups.setdefault(key, {**info, "quantity": 0, "names": []})
                 group["quantity"] += 1
                 group["names"].append(names[user_id])
@@ -599,11 +600,14 @@ class App:
             if self.is_locked():
                 raise IdingError("Objednávka už je schválená.")
             picks: dict[tuple, list] = {}
+            extras: dict[tuple, list] = {}  # everyone's extras together: {extra_key: [entry, quantity]}
             picked: dict[str, dict] = {}
             for user_id in self.settings["members"]:
                 choice = self.choices().get(user_id)
                 if choice and user_id in names:
                     picks.setdefault((choice["set"], choice["drink"], choice["temp"], choice["size"]), [choice, 0])[1] += 1
+                    for entry in menu.extra_entries(choice):
+                        extras.setdefault(menu.extra_key(entry), [entry, 0])[1] += 1
                     picked[user_id] = choice
         if not picks:
             raise IdingError("Zatím nikdo nemá vybráno.")
@@ -612,7 +616,7 @@ class App:
         client.login(account["phone"], account["password"])
         raw = client.menu(menu.STORE)
         raw_menu = raw.get("data") or raw
-        items, our_total = menu.cart_items(raw, [(c, q) for c, q in picks.values()])
+        items, our_total = menu.cart_items(raw, [(c, q) for c, q in picks.values()], [(e, q) for e, q in extras.values()])
         stored = client.set_cart(menu.STORE, items, raw_menu.get("sha1"))
         page_menu = self.menu()
         result = {
@@ -620,7 +624,7 @@ class App:
             "by": by,
             # {user_id: price}: who pays how much, for the Settle Up expense after payment.
             "shares": {u: menu.describe(page_menu, c)["price"] for u, c in picked.items()},
-            "items": sum(q for _, q in picks.values()),
+            "items": sum(q for _, q in picks.values()) + sum(q for _, q in extras.values()),
             "our_total": our_total,
             "iding_total": None,
             "target_time": None,
@@ -1110,7 +1114,7 @@ class App:
             pass  # logged by send_notification
 
     def check_choice(self, body: dict) -> tuple[dict | None, str]:
-        """(choice, "") when set, drink, temperature and size exist on today's menu, else (None, error)."""
+        """(choice, "") when set, drink, temperature, size and extras exist on today's menu, else (None, error)."""
         menu = self.menu()
         chosen_set = next((s for s in menu["sets"] if s["index"] == body.get("set")), None)
         if not chosen_set or chosen_set["sold_out"]:
@@ -1126,7 +1130,36 @@ class App:
             return None, "Tohle pití takhle teplé nejde."
         if size not in SIZES or not drink["sizes"].get(size):
             return None, "Tuhle velikost pití nemá."
-        return {"set": chosen_set["index"], "drink": drink["index"], "temp": temp, "size": size}, ""
+        wanted = body.get("extras") or []
+        if not isinstance(wanted, list) or len(wanted) > MAX_EXTRAS:
+            return None, "Tolik příloh navíc nejde."
+        offered = {e["index"]: e for e in menu.get("extras", [])}
+        extras: dict[int, dict] = {}
+        for entry in wanted:
+            # {"index", "options": {option index: item index}}; a bare index (saved before options) = defaults
+            entry = {"index": entry, "options": {}} if isinstance(entry, int) else entry
+            index = entry.get("index") if isinstance(entry, dict) else None
+            extra = offered.get(index) if isinstance(index, int) else None
+            if not extra:
+                return None, "Tahle příloha navíc v menu není."
+            if extra["sold_out"]:
+                return None, f"{extra['label']} je vyprodané."
+            asked = entry.get("options") or {}
+            if not isinstance(asked, dict):
+                return None, f"{extra['label']}: neplatné volby."
+            known = {str(o["index"]): o for o in extra["options"]}
+            if any(str(k) not in known for k in asked):
+                return None, f"{extra['label']}: tahle volba v menu není."
+            options = {}
+            for key, option in known.items():  # every option, at the picked item or its default
+                item = asked.get(key, asked.get(option["index"], option["default"]))
+                if item not in {i["index"] for i in option["items"]}:
+                    return None, f"{extra['label']}: {option['label']} takhle nejde."
+                options[key] = item
+            extras.setdefault(index, {"index": index, "options": options})
+        # Menu order, each extra once: equal picks group together.
+        extras = [extras[i] for i in offered if i in extras]
+        return {"set": chosen_set["index"], "drink": drink["index"], "temp": temp, "size": size, "extras": extras}, ""
 
     def previous_choice(self, user_id: str) -> dict | None:
         """The member's last ordered pick (also from today's earlier round), described on today's menu, or None.
@@ -1154,7 +1187,8 @@ class App:
             title = f"Jako minule ({weekday} {day.day}. {day.month}.)"
         return {
             "choice": choice or entry["choice"], "title": title, "error": error,
-            "set": info.get("set") or info["text"], "drink": info.get("drink", ""), "price": info["price"],
+            "set": info.get("set") or info["text"], "drink": info.get("drink", ""), "extras": info.get("extras", ""),
+            "price": info["price"],
         }
 
     def notify_admins_if_ready(self, actor_id: str) -> None:

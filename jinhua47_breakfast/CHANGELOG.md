@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.20.0
+
+- Po výběru velikosti pití je karta **Něco navíc?** s Ano / Ne. „Ano“ rozbalí všechny přílohy
+  z idingu (單點: vejce, bramborák, párečky, hranolky, placky, maso…) s cenou; jde jich zaškrtnout
+  víc. Cena v souhrnu, u správce, v Settle Up i „Jako včera“ přílohy zahrnuje.
+- Zaškrtnutá příloha ukáže pod sebou své volby z idingu: omáčku (česneková, sladká sójová, kečup,
+  pepř, bez), vejce navíc (+15 až +25), pálivé, žloutek naměkko, bez sýra (−5). Předvybrané je to,
+  co by dal iding sám; změněné volby jsou vidět v textu výběru („Ředkvový koláč (s míchaným vejcem, kečup)“).
+- Při schválení jdou přílohy do košíku na idingu jako samostatné položky s vybranými volbami;
+  stejné přílohy se stejnými volbami od více lidí se sečtou, s jinými jdou zvlášť.
+- Dashboard Snídaně TV: karta „Mají vybráno“ ukazuje set + pití + přílohy (bez jejich voleb);
+  karta „Objednávka“ má celý výběr i s volbami.
+
 ## 0.19.0
 
 - Každý strávník může mít v nastavení **Přepínač oznámení**: vybraný pomocník `input_boolean.*`

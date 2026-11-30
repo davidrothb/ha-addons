@@ -1,4 +1,4 @@
-"""The part of the 金華47 menu the breakfast page offers: every set (套餐) and a few drinks.
+"""The part of the 金華47 menu the breakfast page offers: every set (套餐), a few drinks and the extras (單點).
 
 The iding menu is one big normalized document (entrees, collections, options and
 option items referring to each other by index). build_menu() picks out what the
@@ -14,6 +14,7 @@ STORE = "af0f1c4c"
 SET_SUBCATEGORY = "套餐"
 MAIN_COLLECTION = "主餐"
 DRINK_COLLECTION = "飲料"
+EXTRAS_SUBCATEGORY = "單點"
 
 # Drinks offered with a set, in the order the page lists them: {Chinese name: (label, what it is)}.
 DRINKS = {
@@ -44,6 +45,67 @@ SET_LABELS = {
     "炸醬麵套餐": "Nudle zhajiang",
     "炸醬麵(小)套餐": "Nudle zhajiang, malé",
 }
+
+# Extras (單點) offered after the set, ordered on their own at their default options
+# (default sauce, no egg added): {Chinese name: Czech label}. One missing here shows its Chinese name.
+EXTRA_LABELS = {
+    "荷包蛋": "Sázené vejce",
+    "散蛋": "Míchaná vejce",
+    "蔥蛋": "Omeleta s cibulkou",
+    "玉米蛋": "Omeleta s kukuřicí",
+    "歐姆蛋": "Omeleta",
+    "薯餅(片)": "Bramborák",
+    "熱狗(4條)": "4 párečky",
+    "熱狗滾蛋": "Párečky ve vejci",
+    "餐包(2個)": "2 housky",
+    "小雞球": "Kuřecí kuličky",
+    "雞塊": "Kuřecí nugetky",
+    "薯條": "Hranolky",
+    "鮮炸杏鮑菇": "Smažené hlívy",
+    "蘿蔔糕一片": "Ředkvový koláč, plátek",
+    "蘿蔔糕": "Ředkvový koláč",
+    "薯餅起司蛋": "Bramborák se sýrem a vejcem",
+    "蔥抓餅": "Listová placka s cibulkou",
+    "蔥油餅": "Cibulová placka",
+    "地瓜拉餅": "Batátová placka",
+    "火腿": "Šunka",
+    "培根": "Slanina",
+    "香雞": "Kuřecí plátek",
+    "肉排": "Masová placička",
+    "豬排": "Vepřový řízek",
+    "蝦排": "Krevetová placka",
+    "卡拉雞腿": "Smažené kuřecí stehno",
+    "牛肉": "Hovězí",
+    "薄皮豬排": "Tenký vepřový řízek",
+    "自製雞腿": "Domácí kuřecí stehno",
+}
+
+# Options of the extras: {option name: Czech label}; an unknown one shows its Chinese name.
+EXTRA_OPTION_LABELS = {
+    "A醬料": "Omáčka",
+    "醬料": "Omáčka",
+    "蛋半熟": "Žloutek naměkko",
+    "是否加蛋": "Vejce navíc",
+    "加辣": "Pálivé",
+    "不起司": "Bez sýra",
+}
+# Their items: {item name: (label on the button, words in the order text)}. Yes/no options have
+# items x / o: the button says Ne / Ano and the text is the option's own entry in EXTRA_FLAG_TEXTS.
+EXTRA_ITEM_LABELS = {
+    "不醬料": ("Bez", "bez omáčky"),
+    "加蒜蓉醬": ("Česneková", "česneková omáčka"),
+    "加油膏": ("Sladká sójová", "sladká sójová omáčka"),
+    "加番茄醬": ("Kečup", "kečup"),
+    "加胡椒粉": ("Pepř", "pepř"),
+    "不加蛋": ("Ne", "bez vejce"),
+    "加荷包蛋": ("Sázené", "se sázeným vejcem"),
+    "加半熟蛋": ("Naměkko", "s vejcem naměkko"),
+    "加散蛋": ("Míchané", "s míchaným vejcem"),
+    "加蔥蛋": ("S cibulkou", "s vejcem s cibulkou"),
+    "x": ("Ne", ""),
+    "o": ("Ano", ""),
+}
+EXTRA_FLAG_TEXTS = {"蛋半熟": "žloutek naměkko", "加辣": "pálivé", "不起司": "bez sýra"}
 
 # Sets shown first, in the section "Oblíbené" (in this order).
 FAVORITES = ("黑豬丹麥套餐", "炸醬麵套餐", "法式套餐")
@@ -89,6 +151,22 @@ def contents(note: str | None) -> str:
 # and size 容量 (small = 中, large = 大).
 TEMPERATURE = ("溫度", {"iced": "冰", "hot": "溫"})
 SIZE = ("容量", {"small": "中", "large": "大"})
+
+
+def option_price(option: dict, item: dict) -> int:
+    """What picking item in option adds: the item's own price, and for a yes/no option
+    (item o, boolean_value 1) the option's price, e.g. 不起司 o (no cheese) -5."""
+    return (item.get("price") or 0) + ((option.get("price") or 0) if item.get("boolean_value") else 0)
+
+
+def extra_entries(choice: dict) -> list[dict]:
+    """The extras of a saved choice as [{"index", "options": {option index (str): item index}}]."""
+    return [{"index": e, "options": {}} if isinstance(e, int) else e for e in choice.get("extras") or []]
+
+
+def extra_key(entry: dict) -> tuple:
+    """Equal extras (same entree, same options) share a cart item."""
+    return entry["index"], tuple(sorted((str(k), v) for k, v in (entry.get("options") or {}).items()))
 
 
 def slug(label: str) -> str:
@@ -169,6 +247,47 @@ def build_menu(raw: dict, inventory: list | None = None) -> dict:
             "sold_out": index in sold_out or main_index in sold_out,
         })
 
+    extras = []
+    subcategory = next((s for s in menu.get("subcategories", []) if s.get("name") == EXTRAS_SUBCATEGORY), {})
+    for index in subcategory.get("entree_indexes", []):
+        entree = entrees.get(index)
+        if not entree or entree.get("disabled") or entree.get("combo_only"):
+            continue
+        extra_options = []
+        for option_index in entree.get("option_indexes", []):
+            option = options.get(option_index)
+            if not option or option.get("disabled"):
+                continue
+            group = [items[i] for i in option.get("option_item_indexes", []) if i in items and not items[i].get("disabled")]
+            if not group:
+                continue
+            default = option.get("default_option_index")
+            if default not in {i["index"] for i in group}:
+                default = group[0]["index"]
+            extra_options.append({
+                "index": option_index,
+                "name": option["name"],
+                "label": EXTRA_OPTION_LABELS.get(option["name"], option["name"]),
+                "default": default,
+                # The default first, the rest as on iding.
+                "items": [{
+                    "index": i["index"],
+                    "name": i["name"],
+                    "label": EXTRA_ITEM_LABELS.get(i["name"], (i["name"], ""))[0],
+                    "text": EXTRA_FLAG_TEXTS.get(option["name"], "") if i.get("boolean_value")
+                    else EXTRA_ITEM_LABELS.get(i["name"], ("", i["name"]))[1],
+                    "price": option_price(option, i),
+                } for i in sorted(group, key=lambda i: i["index"] != default)],
+            })
+        extras.append({
+            "index": index,
+            "name": entree["name"],
+            "label": EXTRA_LABELS.get(entree["name"], entree["name"]),
+            "price": entree.get("price") or 0,
+            "options": extra_options,
+            "sold_out": index in sold_out,
+        })
+
     order = list(DRINKS)
     return {
         "store": STORE,
@@ -177,15 +296,20 @@ def build_menu(raw: dict, inventory: list | None = None) -> dict:
         # Favorites first in FAVORITES order, the rest as on iding (sort is stable).
         "sets": sorted(sets, key=lambda s: FAVORITES.index(s["name"]) if s["favorite"] else len(FAVORITES)),
         "drinks": sorted(drinks.values(), key=lambda d: order.index(d["name"])),
+        "extras": extras,  # as on iding
     }
 
 
-def cart_items(raw: dict, picks: list[tuple[dict, int]]) -> tuple[list[dict], int]:
-    """iding cart items for [(choice, quantity)] and our total, from the raw menu.
+def cart_items(raw: dict, picks: list[tuple[dict, int]], extras: list[tuple[dict, int]] | None = None
+               ) -> tuple[list[dict], int]:
+    """iding cart items for [(choice, quantity)] (the sets) and [(extra entry, quantity)]
+    (the extras of everyone together, equal ones summed; entries as extra_entries() gives),
+    and our total, from the raw menu.
 
-    Shaped like the items the iding.tw site sends when adding a set: every option of
-    the main dish and the drink is listed, at its default unless it is the chosen
-    temperature or size. Raises ValueError when a pick no longer fits the menu.
+    Shaped like the items the iding.tw site sends: every option of the main dish and the
+    drink is listed, at its default unless it is the chosen temperature or size. An extra
+    is a plain entree with every option listed, at the picked item or its default.
+    Raises ValueError when a pick no longer fits the menu.
     """
     menu = raw if "entrees" in raw else raw.get("data") or {}
     uuid = menu.get("uuid")
@@ -197,15 +321,21 @@ def cart_items(raw: dict, picks: list[tuple[dict, int]]) -> tuple[list[dict], in
     def ref(index: int, name: str) -> dict:
         return {"index": index, "menu_uuid": uuid, "name": name}
 
-    def entree_options(entree: dict, wanted: dict[str, str]) -> tuple[list[dict], int]:
-        """All options of an entree at their defaults, except wanted {option name: item name}."""
+    def entree_options(entree: dict, wanted: dict[str, str], by_index: dict | None = None) -> tuple[list[dict], int]:
+        """All options of an entree at their defaults, except wanted {option name: item name}
+        and by_index {option index (str): item index}."""
         chosen, extra = [], 0
         for option_index in entree.get("option_indexes", []):
             option = options.get(option_index)
             if not option:
                 continue
             group = [items[i] for i in option.get("option_item_indexes", []) if i in items]
-            if option["name"] in wanted:
+            picked = (by_index or {}).get(str(option_index))
+            if picked is not None:
+                item = next((i for i in group if i["index"] == picked), None)
+                if not item:
+                    raise ValueError(f"{entree['name']}: volba {option['name']} v menu není")
+            elif option["name"] in wanted:
                 item = next((i for i in group if i["name"] == wanted[option["name"]]), None)
                 if not item:
                     raise ValueError(f"{entree['name']}: volba {option['name']} {wanted[option['name']]} v menu není")
@@ -213,7 +343,7 @@ def cart_items(raw: dict, picks: list[tuple[dict, int]]) -> tuple[list[dict], in
                 item = items.get(option.get("default_option_index")) or (group[0] if group else None)
             if item:
                 chosen.append({**ref(option["index"], option["name"]), "option_item": ref(item["index"], item["name"])})
-                extra += item.get("price") or 0
+                extra += option_price(option, item)
         return chosen, extra
 
     def cart_entree(entree: dict, options_: list[dict], quantity: int) -> dict:
@@ -256,12 +386,21 @@ def cart_items(raw: dict, picks: list[tuple[dict, int]]) -> tuple[list[dict], in
             "subtotal": subtotal, "total": subtotal * quantity, "upgrade": False,
         })
         total += subtotal * quantity
+    for entry, quantity in extras or []:
+        entree = entrees.get(entry["index"])
+        if not entree or entree.get("disabled") or entree.get("combo_only"):
+            raise ValueError("příloha navíc už v menu není")
+        extra_options, extra_price = entree_options(entree, {}, entry.get("options"))
+        item = cart_entree(entree, extra_options, quantity)
+        subtotal = item["subtotal"] + extra_price
+        result.append({**item, "subtotal": subtotal, "total": subtotal * quantity})
+        total += subtotal * quantity
     return result, total
 
 
 def describe(menu: dict, choice: dict) -> dict:
-    """{"set", "drink", "text", "short", "price"} for a saved choice, using the page menu from build_menu();
-    short is set + drink without temperature and size (for the TV)."""
+    """{"set", "drink", "extras", "text", "short", "price"} for a saved choice, using the page menu from
+    build_menu(); short is set + drink + extras without temperature, size and the extras' options (for the TV)."""
     chosen_set = next((s for s in menu["sets"] if s["index"] == choice["set"]), None)
     drink = next((d for d in menu["drinks"] if d["index"] == choice["drink"]), None)
     if not chosen_set or not drink:
@@ -269,10 +408,33 @@ def describe(menu: dict, choice: dict) -> dict:
     size = drink["sizes"].get(choice["size"]) or {}
     temp = "teplé" if choice["temp"] == "hot" else "studené"
     size_name = "velké" if choice["size"] == "large" else "malé"
+    extras = [describe_extra(menu, entry) for entry in extra_entries(choice)]
+    extras_text = ", ".join(e["text"] for e in extras)
     return {
         "set": chosen_set["label"],
         "drink": f"{drink['label']}, {temp}, {size_name}",
-        "text": f"{chosen_set['label']} + {drink['label']}, {temp}, {size_name}",
-        "short": f"{chosen_set['label']} + {drink['label']}",
-        "price": chosen_set["price"] + drink["extra"] + (size.get("price") or 0),
+        "extras": extras_text,
+        "text": f"{chosen_set['label']} + {drink['label']}, {temp}, {size_name}"
+                + (f" + {extras_text}" if extras_text else ""),
+        "short": f"{chosen_set['label']} + {drink['label']}"
+                 + (" + " + ", ".join(e["label"] for e in extras) if extras else ""),
+        "price": chosen_set["price"] + drink["extra"] + (size.get("price") or 0) + sum(e["price"] for e in extras),
     }
+
+
+def describe_extra(menu: dict, entry: dict) -> dict:
+    """{"label", "text", "price"} of one extra: "Míchaná vejce (kečup)"; options left at their default
+    are not named, and a yes/no option only when it is yes."""
+    extra = next((e for e in menu.get("extras", []) if e["index"] == entry["index"]), None)
+    if not extra:
+        return {"label": "příloha už v menu není", "text": "příloha už v menu není", "price": 0}
+    price, words = extra["price"], []
+    for option in extra["options"]:
+        picked = (entry.get("options") or {}).get(str(option["index"]), option["default"])
+        item = next((i for i in option["items"] if i["index"] == picked), None)
+        if not item:
+            continue
+        price += item["price"]
+        if picked != option["default"] and item["text"]:
+            words.append(item["text"])
+    return {"label": extra["label"], "text": extra["label"] + (f" ({', '.join(words)})" if words else ""), "price": price}

@@ -145,6 +145,18 @@
   .dialog-actions { display: grid; gap: 8px; }
   .dialog-actions button.secondary { padding: 12px; font-size: 15px; }
   .choice-name { font-weight: 600; overflow-wrap: anywhere; }
+  /* Options of a ticked extra, right under its card: rows of small buttons. */
+  .extra-options { display: grid; gap: 8px; margin: -2px 0 6px 12px; padding: 4px 0 4px 12px; border-left: 2px solid var(--accent); }
+  .extra-option { display: grid; gap: 4px; }
+  .extra-option-name { font-size: 13px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { position: relative; padding: 6px 10px; border-radius: 999px; border: 2px solid var(--line); background: var(--bg);
+    font-size: 14px; cursor: pointer; }
+  .chip input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+  .chip:has(input:checked) { border-color: var(--accent); font-weight: 600; }
+  .chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chip:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+  .chip-price { color: var(--muted); font-weight: 400; margin-left: 4px; }
   #tip h3 { margin: 0 0 6px; }
   .tip-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
   .choice-sub { font-size: 13px; color: var(--muted); }
@@ -268,6 +280,14 @@
     <section id="size-step" hidden>
       <h3>Velikost</h3>
       <div id="sizes" class="choices two" role="radiogroup" aria-label="Velikost"></div>
+    </section>
+    <section id="extras-step" hidden>
+      <h3>Něco navíc?</h3>
+      <div id="more" class="choices two" role="radiogroup" aria-label="Něco navíc"></div>
+      <div id="extras-group" hidden>
+        <h4 class="group-title">Přílohy navíc</h4>
+        <div id="extras" class="choices" role="group" aria-label="Přílohy navíc"></div>
+      </div>
     </section>
     <section id="summary" class="summary" hidden>
       <div class="summary-row">
@@ -824,24 +844,36 @@
     if (su[suEnv].group_id) suFetch();
   });
 
-  // --- order: set → drink → temperature → size (stays on the page for now) ---
-  const order = { set: null, drink: null, temp: null, size: null };
+  // --- order: set → drink → temperature → size → extras (stays on the page for now) ---
+  // more: the answer to "Něco navíc?" ("yes" / "no", null before it); extras: [{index, options:
+  // {option index: item index}}] in menu order, every option of the extra filled in.
+  const emptyOrder = () => ({ set: null, drink: null, temp: null, size: null, extras: [], more: null });
+  const order = emptyOrder();
+  // Replace the pick with a saved one (or nothing). A saved choice has no "more": it follows from its extras.
+  function setOrder(c) {
+    Object.assign(order, emptyOrder(), c || {});
+    // A bare index (a pick saved before extras had options) means every option at its default.
+    order.extras = (order.extras || []).map((e) => typeof e === "number" ? { index: e, options: {} }
+      : { index: e.index, options: { ...(e.options || {}) } });
+    if (c && !("more" in c) && c.size) order.more = order.extras.length ? "yes" : "no";
+  }
   let menu = null;
   const money = (n) => n + " NT$";
   const plus = (n) => (n ? "+" + n : "");
 
-  // A radio group of cards; options: [{value, name, sub, price, disabled}].
-  function choices(container, group, options, selected, onPick) {
+  // A radio group of cards; options: [{value, name, sub, price, disabled}]. With multi, checkboxes:
+  // selected is a list and onPick gets (value, checked).
+  function choices(container, group, options, selected, onPick, multi = false) {
     container.replaceChildren(...options.map((o) => {
       const label = document.createElement("label");
       label.className = "choice";
       const input = document.createElement("input");
-      input.type = "radio";
+      input.type = multi ? "checkbox" : "radio";
       input.name = group;
       input.value = o.value;
       input.disabled = !!o.disabled || locked;
-      input.checked = o.value === selected;
-      input.addEventListener("change", () => onPick(o.value));
+      input.checked = multi ? selected.includes(o.value) : o.value === selected;
+      input.addEventListener("change", () => onPick(o.value, input.checked));
       if (o.photo) label.append(photoThumb(o.photo, o.name));
       const text = document.createElement("div");
       const name = document.createElement("div");
@@ -898,6 +930,82 @@
 
   const currentSet = () => menu.sets.find((s) => s.index === order.set);
   const currentDrink = () => menu.drinks.find((d) => d.index === order.drink);
+  const extraOf = (index) => (menu.extras || []).find((e) => e.index === index);
+  const pickedItem = (option, entry) => option.items.find((i) => i.index === (entry.options[option.index] ?? option.default));
+  // {extra, entry, price, text} for each picked extra still on the menu; text like the server's
+  // describe_extra(): "Míchaná vejce (kečup)", options at their default not named.
+  const currentExtras = () => order.extras.map((entry) => {
+    const extra = extraOf(entry.index);
+    if (!extra) return null;
+    let price = extra.price;
+    const words = [];
+    for (const option of extra.options) {
+      const item = pickedItem(option, entry);
+      if (!item) continue;
+      price += item.price;
+      if (item.index !== option.default && item.text) words.push(item.text);
+    }
+    return { extra, entry, price, text: extra.label + (words.length ? " (" + words.join(", ") + ")" : "") };
+  }).filter(Boolean);
+  const extrasPrice = () => currentExtras().reduce((sum, e) => sum + e.price, 0);
+  // Every option at its default: what a freshly ticked extra starts with.
+  const defaultOptions = (extra) => Object.fromEntries(extra.options.map((o) => [o.index, o.default]));
+  const signed = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "");
+
+  // The list of extras: a checkbox card each; a ticked one shows its options underneath.
+  function renderExtras(container) {
+    container.replaceChildren(...(menu.extras || []).flatMap((extra) => {
+      const entry = order.extras.find((e) => e.index === extra.index);
+      const card = document.createElement("div");
+      choices(card, "extras", [{
+        value: extra.index, name: extra.label, price: "+" + extra.price,
+        sub: extra.sold_out ? "vyprodáno" : "", disabled: extra.sold_out && !entry,
+      }], entry ? [extra.index] : [], (v, checked) => {
+        const others = order.extras.filter((e) => e.index !== extra.index);
+        if (checked) others.push({ index: extra.index, options: defaultOptions(extra) });
+        const byIndex = new Map(others.map((e) => [e.index, e]));
+        order.extras = menu.extras.filter((e) => byIndex.has(e.index)).map((e) => byIndex.get(e.index));
+        renderOrder();
+      }, true);
+      const parts = [...card.children];
+      if (!entry || !extra.options.length) return parts;
+      const box = document.createElement("div");
+      box.className = "extra-options";
+      for (const option of extra.options) {
+        const row = document.createElement("div");
+        row.className = "extra-option";
+        const name = document.createElement("div");
+        name.className = "extra-option-name";
+        name.textContent = option.label;
+        const chips = document.createElement("div");
+        chips.className = "chips";
+        chips.setAttribute("role", "radiogroup");
+        chips.setAttribute("aria-label", extra.label + ": " + option.label);
+        const picked = pickedItem(option, entry);
+        for (const item of option.items) {
+          const chip = document.createElement("label");
+          chip.className = "chip";
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = "extra-" + extra.index + "-" + option.index;
+          input.checked = item === picked;
+          input.disabled = locked;
+          input.addEventListener("change", () => { entry.options[option.index] = item.index; renderOrder(); });
+          chip.append(input, item.label);
+          if (item.price) {
+            const price = document.createElement("span");
+            price.className = "chip-price";
+            price.textContent = signed(item.price);
+            chip.append(price);
+          }
+          chips.append(chip);
+        }
+        row.append(name, chips);
+        box.append(row);
+      }
+      return [...parts, box];
+    }));
+  }
 
   function renderOrder() {
     if (browseOnly && menu) rememberDraft();
@@ -916,9 +1024,10 @@
       choices(document.getElementById("previous-choice"), "previous", [{
         value: "previous", name: p.set, price: money(p.price),
         photo: menu.sets.find((s) => s.index === p.choice.set)?.photo,
-        sub: p.error ? "Dnes nejde: " + p.error : p.drink, disabled: !!p.error,
+        sub: p.error ? "Dnes nejde: " + p.error : p.drink + (p.extras ? " · navíc " + p.extras : ""),
+        disabled: !!p.error,
       }], choiceKey(order) === choiceKey(p.choice) ? "previous" : null, () => {
-        Object.assign(order, p.choice); update(); reveal("summary");
+        setOrder(p.choice); update(); reveal("summary");
       });
     }
     const favorites = menu.sets.filter((s) => s.favorite);
@@ -948,16 +1057,38 @@
       choices(document.getElementById("sizes"), "size", [
         { value: "small", name: "Malé", price: plus(drink.sizes.small?.price), disabled: !drink.sizes.small },
         { value: "large", name: "Velké", price: plus(drink.sizes.large?.price), disabled: !drink.sizes.large },
-      ], order.size, (v) => { order.size = v; update(); reveal("summary"); });
+      ], order.size, (v) => { order.size = v; update(); reveal(order.more ? "summary" : "extras-step"); });
     }
 
-    const done = set && drink && order.temp && order.size;
+    // Extras: "Ano" opens the list of side dishes (several can be ticked), "Ne" goes on to the summary.
+    const sized = drink && order.temp && order.size;
+    document.getElementById("extras-step").hidden = !sized;
+    document.getElementById("extras-group").hidden = !(sized && order.more === "yes");
+    if (sized) {
+      const picked = currentExtras();
+      choices(document.getElementById("more"), "more", [
+        { value: "no", name: "Ne", sub: "jen set" },
+        { value: "yes", name: "Ano", sub: picked.length ? "vybráno " + picked.length
+          : "přílohy k setu", price: picked.length ? plus(extrasPrice()) : "" },
+      ], order.more, (v) => {
+        order.more = v;
+        if (v === "no") order.extras = [];
+        renderOrder();
+        reveal(v === "no" ? "summary" : "extras-group");
+      });
+      if (order.more === "yes") renderExtras(document.getElementById("extras"));
+    }
+
+    const done = sized && order.more;
     document.getElementById("summary").hidden = !done;
     if (done) {
       const size = drink.sizes[order.size];
+      const extras = currentExtras();
       document.getElementById("summary-text").textContent = set.label + " + " + drink.label + ", "
-        + (order.temp === "hot" ? "teplé" : "studené") + ", " + (order.size === "large" ? "velké" : "malé");
-      document.getElementById("summary-price").textContent = money(set.price + drink.extra + (size?.price || 0));
+        + (order.temp === "hot" ? "teplé" : "studené") + ", " + (order.size === "large" ? "velké" : "malé")
+        + (extras.length ? " + " + extras.map((e) => e.text).join(", ") : "");
+      document.getElementById("summary-price").textContent =
+        money(set.price + drink.extra + (size?.price || 0) + extrasPrice());
       const saved = savedChoice && choiceKey(savedChoice) === choiceKey(order);
       saveChoiceButton.disabled = saved || browseOnly;
       saveChoiceButton.hidden = locked;
@@ -991,7 +1122,14 @@
   let savedChoice = null;
   let previousChoice = null; // {choice, title, set, drink, price, error} from an earlier day
   let locked = false; // the admin approved today's order
-  const choiceKey = (c) => [c.set, c.drink, c.temp, c.size].join("|");
+  // Options compare with their defaults filled in, so a saved pick equals the same pick on the page.
+  const extrasKey = (extras) => (extras || []).map((e) => {
+    const entry = typeof e === "number" ? { index: e, options: {} } : e;
+    const extra = menu && extraOf(entry.index);
+    const options = extra ? { ...defaultOptions(extra), ...entry.options } : entry.options || {};
+    return entry.index + ":" + Object.keys(options).sort().map((k) => k + "=" + options[k]).join(";");
+  }).sort().join(",");
+  const choiceKey = (c) => [c.set, c.drink, c.temp, c.size, extrasKey(c.extras)].join("|");
   const saveChoiceButton = document.getElementById("save-choice");
   const restartButton = document.getElementById("restart-choice");
   const choiceStatus = document.getElementById("choice-status");
@@ -1000,7 +1138,8 @@
     saveChoiceButton.disabled = true;
     show(choiceStatus, "", "");
     try {
-      applyStatus(await post("api/choice", { ...order }));
+      const { more, ...choice } = order;
+      applyStatus(await post("api/choice", choice));
       loadOrder();
     } catch (err) {
       show(choiceStatus, "err", err.message);
@@ -1015,7 +1154,7 @@
     try {
       applyStatus(await post("api/choice", { clear: true }));
       loadOrder();
-      Object.assign(order, { set: null, drink: null, temp: null, size: null });
+      setOrder(null);
       renderOrder();
       document.getElementById("order").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) {
@@ -1056,7 +1195,7 @@
     // Another device (or the admin's lock) changed things: show the saved state. A saved pick that
     // vanished (the admin cleared all picks, or "Začít znovu" elsewhere) starts over.
     if (menu && (lockChanged || mineChanged) && (locked || savedChoice || hadSaved)) {
-      Object.assign(order, savedChoice || { set: null, drink: null, temp: null, size: null });
+      setOrder(savedChoice);
       update();
     } else if (menu) {
       renderOrder();
@@ -1300,7 +1439,7 @@
     // A pick made before the opening (not saved yet) comes back after the reload, unless one is saved.
     const draft = savedChoice ? null : takeDraft();
     if (!savedChoice && !draft) return;
-    Object.assign(order, savedChoice || draft);
+    setOrder(savedChoice || draft);
     update();
   }
 
@@ -1386,6 +1525,17 @@
     else {
       if (!drink.hot) order.temp = "iced";
       if (order.size && !drink.sizes[order.size]) order.size = null;
+    }
+    // Extras no longer on the menu drop out (a sold-out one already picked stays, the server says no).
+    order.extras = order.extras.filter((e) => extraOf(e.index));
+    // Options the menu no longer has go back to the default.
+    for (const entry of order.extras) {
+      const extra = extraOf(entry.index);
+      const options = defaultOptions(extra);
+      for (const option of extra.options) {
+        if (option.items.some((i) => i.index === entry.options[option.index])) options[option.index] = entry.options[option.index];
+      }
+      entry.options = options;
     }
     renderOrder();
   }
