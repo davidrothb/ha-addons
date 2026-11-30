@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.1
+
+- Dashboard Snídaně TV (rozvržení 7): čas vyzvednutí je v ukazateli postupu pod krokem
+  „K vyzvednutí“ v závorce, třeba „(07:30)“, místo samostatného řádku „Vyzvednutí v …“ pod nadpisem;
+  když je snídaně připravená, je tam jako dřív čas, kdy byla připravená.
+- Karta „Objednávka“ už neukazuje počet kusů a celkovou cenu.
+
 ## 0.20.0
 
 - Po výběru velikosti pití je karta **Něco navíc?** s Ano / Ne. „Ano“ rozbalí všechny přílohy

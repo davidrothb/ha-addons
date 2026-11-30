@@ -17,7 +17,7 @@ DASHBOARD_PATH = "snidane-tv"  # Home Assistant wants a hyphen in a dashboard's 
 VIEW_PATH = "stav"
 # Bump when the layout below changes: the dashboard is rewritten once on the next start, unless the
 # user removed MARKER from it (then it is theirs and stays as it is).
-LAYOUT_VERSION = 6
+LAYOUT_VERSION = 7
 MARKER = "jinhua47_breakfast_layout"
 MEDIA_PLAYER = "media_player.spotify_david_rothbauer"  # media-control card at the bottom
 WEATHER = "weather.home"  # weather-forecast card at the bottom left
@@ -57,7 +57,8 @@ def progress_steps(day: str, opened: dict | None, approved: dict | None, order: 
     """Today's progress bar: [{label, done, date, time}] (empty before ordering opens), and
     "MM/DD HH:MM" when the order was cancelled. day is today ("YYYY-MM-DD"); opened and approved
     carry only "HH:MM". A step reached without a known time (e.g. picked up without being marked
-    ready first, or ordering closed again after approval) is done without a time."""
+    ready first, or ordering closed again after approval) is done without a time. Until the order is
+    ready, "K vyzvednutí" shows the planned pickup time in brackets: "(07:30)"."""
     stage = order.get("stage")
     times = order.get("stage_times") or {}
     if stage == "cancelled":
@@ -72,10 +73,14 @@ def progress_steps(day: str, opened: dict | None, approved: dict | None, order: 
     )
     if not reached[0][0]:
         return [], ""
-    return [
+    steps = [
         {"label": label, "done": done, **_when_text(at if done else "")}
         for label, (done, at) in zip(STEPS, reached)
-    ], ""
+    ]
+    pickup = _when_text(order.get("target_time") or "")["time"]
+    if stage in ORDER_SENT and not steps[-1]["done"] and pickup:
+        steps[-1]["time"] = f"({pickup})"
+    return steps, ""
 
 
 _E = f"{{% set e = '{ENTITY_ID}' %}}"
@@ -120,8 +125,6 @@ _ORDER_CARD = _E + """
 {% for p in state_attr(e, 'picks') or [] %}
 • **{{ p.name }}**: {{ p.text }}
 {% endfor %}
-
-**{{ state_attr(e, 'items') or 0 }} ks, {{ state_attr(e, 'total') or 0 }} NT$**
 """
 
 

@@ -1323,9 +1323,10 @@ class App:
             "idle": "",
             "choosing": f"Vybráno {len(picks)} z {len(members)}" + (f" · od {opened['at']}" if opened else ""),
             "approved": "Čeká se na odeslání objednávky",
-            "ordered": f"Vyzvednutí v {pickup}",
-            "awaiting_payment": f"Vyzvednutí v {pickup}",
-            "paid": f"Vyzvednutí v {pickup}",
+            # The pickup time is under "K vyzvednutí" in the progress bar.
+            "ordered": "",
+            "awaiting_payment": "",
+            "paid": "",
             "ready": "",
             "closed": "",
             "cancelled": cancelled_at,
