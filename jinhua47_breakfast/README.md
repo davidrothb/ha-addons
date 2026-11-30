@@ -43,6 +43,10 @@ Správci vidí v horní liště ozubené kolečko a pod ním nastavují:
   Companion, seznam přezdívek (jedna na řádek, každý den se vybere jedna; bez přezdívky se použije
   jméno z HA) a tlačítko pro testovací oznámení. Odebráním se smaže i jeho telefon a přezdívky.
   Smazaný uživatel HA zůstane v seznamu označený, dokud ho správce neodebere.
+  **Přepínač oznámení:** u každého jde vybrat pomocník `input_boolean.*` (nebo `switch.*`) z Home
+  Assistantu. Když je vypnutý, nechodí mu pozvánka, denní oznámení ani oznámení správci; oznámení
+  o průběhu vlastní objednávky (platba, vyzvednutí) chodí dál. Bez přepínače, nebo když přepínač není
+  dostupný, chodí oznámení jako dřív.
 - **Denní oznámení:** čas (prázdné = vypnuto) a hlášky. Každý s přiřazeným telefonem dostane každý den
   `Ahoj <přezdívka>, <hláška>`. Po restartu se oznámení pošle, jen pokud od nastaveného času
   neuběhla víc než hodina.

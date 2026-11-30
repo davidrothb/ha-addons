@@ -74,6 +74,7 @@ try:  # the Supervisor passes Home Assistant's time zone in TZ; otherwise use th
 except (KeyError, ValueError, ZoneInfoNotFoundError):
     TZ = datetime.now().astimezone().tzinfo
 
+SWITCH_DOMAINS = ("input_boolean.", "switch.")  # helpers that can turn a member's notifications off
 TIME_RE = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)")
 
 DEFAULT_SETTINGS = {
@@ -82,6 +83,9 @@ DEFAULT_SETTINGS = {
     "nicknames": {},
     # {user_id: "high" | "alarm"}: stronger notifications on that member's phone (default normal).
     "alerts": {},
+    # {user_id: entity_id}: an input_boolean/switch helper; while it is "off" the member gets no
+    # breakfast notifications (invitation, daily, admin "ready"). No helper = always on.
+    "switches": {},
     "iding": {"phone": "", "password": ""},
     "daily_notification_time": "07:00",
     "notification_phrases": [
@@ -121,6 +125,10 @@ DEV_USERS = [
     {"id": "dev-David", "name": "David", "username": "david", "ha_admin": True},
     {"id": "dev-Jana", "name": "Jana", "username": "jana", "ha_admin": False},
     {"id": "dev-Petr", "name": "Petr", "username": "petr", "ha_admin": False},
+]
+DEV_SWITCHES = [
+    {"entity_id": "input_boolean.snidane_david", "label": "Snídaně David", "state": "on"},
+    {"entity_id": "input_boolean.snidane_jana", "label": "Snídaně Jana", "state": "off"},
 ]
 DEV_PHONES = [
     {"service": "mobile_app_davids_iphone", "label": "David's iPhone"},
@@ -466,6 +474,8 @@ class App:
             log(f"Seznam uživatelů se nenačetl, pozvánky neodešly: {exc}")
             return
         phones = self.settings["phones"]
+        muted = self.muted_users([m for m in self.settings["members"] if m in users and m != opener_id
+                                  and phones.get(m)], {u: users[u]["name"] for u in users}, "pozvánka")
         sent, failed, skipped = [], [], []
         for user_id in self.settings["members"]:
             user, phone = users.get(user_id), phones.get(user_id)
@@ -477,6 +487,9 @@ class App:
                 continue
             if not phone:
                 skipped.append(f"{user['name']} (nemá telefon)")
+                continue
+            if user_id in muted:
+                skipped.append(f"{user['name']} (má oznámení vypnutá)")
                 continue
             title = self.notification_message(user_id, user["name"])
             try:
@@ -1186,9 +1199,12 @@ class App:
                     if situation == "you"
                     else f"Všichni mají vybráno ({count}), objednávka čeká na tvoje schválení."
                 )
-                to_send.append((admin["name"], phone, message))
+                to_send.append((admin["id"], admin["name"], phone, message))
             self.save_choices()
-        for name, phone, message in to_send:
+        muted = self.muted_users([a for a, *_ in to_send], {a: n for a, n, *_ in to_send}, "správce")
+        for admin_id, name, phone, message in to_send:
+            if admin_id in muted:
+                continue  # logged by muted_users
             try:
                 self.send_notification(phone, message, who=f"správce {name}")
             except (urllib.error.URLError, OSError):
@@ -1446,9 +1462,11 @@ class App:
             users = []
         names = {u["id"]: u["name"] for u in users}
         phones = self.settings["phones"]
-        for user_id, service in [(m, phones[m]) for m in self.settings["members"] if m in phones]:
-            if names and user_id not in names:
-                continue  # deleted in Home Assistant; the admin sees it marked on the page
+        recipients = [(m, phones[m]) for m in self.settings["members"] if m in phones and (not names or m in names)]
+        muted = self.muted_users([m for m, _ in recipients], names, "denní")
+        for user_id, service in recipients:
+            if user_id in muted:
+                continue  # logged by muted_users
             try:
                 self.send_notification(service, self.notification_message(user_id, names.get(user_id, "")),
                                        who=f"denní {names.get(user_id, user_id)}")
@@ -1533,21 +1551,85 @@ class App:
             key=lambda p: p["label"].lower(),
         )
 
-    def away_users(self, user_ids: list[str]) -> set[str]:
+    def switch_entities(self) -> list[dict]:
+        """input_boolean and switch entities a member can turn their notifications off with."""
+        if self.dev:
+            return [{k: s[k] for k in ("entity_id", "label")} for s in DEV_SWITCHES]
+        states = supervisor_call("GET", "/core/api/states") or []
+        return sorted(
+            ({"entity_id": s["entity_id"],
+              "label": s.get("attributes", {}).get("friendly_name") or s["entity_id"]}
+             for s in states if s.get("entity_id", "").startswith(SWITCH_DOMAINS)),
+            key=lambda e: e["label"].lower(),
+        )
+
+    def muted_users(self, user_ids: list[str], names: dict, what: str) -> set[str]:
+        """Those of `user_ids` whose notification switch is "off"; every decision is logged.
+
+        Only "off" mutes: a member without a switch, or whose switch is unavailable or deleted, still
+        gets notifications, so a broken helper never silently drops them. If the states cannot be
+        read, nobody is muted. `what` names the notification in the log ("denní", "pozvánka", …)."""
+        switches = self.settings.get("switches", {})
+        wanted = {uid: switches[uid] for uid in user_ids if switches.get(uid)}
+        states = {}
+        if wanted:
+            if self.dev:
+                states = {s["entity_id"]: s["state"] for s in DEV_SWITCHES}
+            else:
+                try:
+                    states = {s.get("entity_id"): s.get("state")
+                              for s in supervisor_call("GET", "/core/api/states") or []}
+                except (urllib.error.URLError, OSError, ValueError) as exc:
+                    log(f"Přepínač ({what}): stavy nejde načíst ({exc}), oznámení se pošlou všem.")
+                    return set()
+        muted = set()
+        for uid in user_ids:
+            name, entity = names.get(uid, uid), wanted.get(uid)
+            if not entity:
+                log(f"Přepínač ({what}): {name} žádný nemá → posílám.")
+            elif entity not in states:
+                log(f"Přepínač ({what}): {name} má {entity}, v Home Assistantu není → posílám.")
+            elif states[entity] == "off":
+                log(f"Přepínač ({what}): {name} má {entity} = off → neposílám.")
+                muted.add(uid)
+            else:
+                note = "" if states[entity] == "on" else " (vypíná jen off)"
+                log(f"Přepínač ({what}): {name} má {entity} = {states[entity]} → posílám{note}.")
+        return muted
+
+    def away_users(self, user_ids: list[str], service: str) -> set[str]:
         """Those of `user_ids` whose Home Assistant person is not at home (state other than "home").
 
         A user with no person entity counts as at home (nothing says otherwise); if the states cannot
-        be read, everyone counts as away, so an alarm never rings somewhere it should not."""
-        if self.dev or not user_ids:
+        be read, everyone counts as away, so an alarm never rings somewhere it should not. Each
+        member's presence is logged."""
+        if not user_ids:
+            return set()
+        if self.dev:
+            log(f"Poloha (notify.{service}): dev režim, všichni doma.")
             return set()
         try:
             states = supervisor_call("GET", "/core/api/states") or []
         except (urllib.error.URLError, OSError, ValueError) as exc:
-            log(f"Poloha: stavy Home Assistantu nejde načíst ({exc}), budík se pošle jen jako důrazné.")
+            log(f"Poloha (notify.{service}): stavy Home Assistantu nejde načíst ({exc}), počítám, že nikdo není doma.")
             return set(user_ids)
-        where = {s["attributes"].get("user_id"): s.get("state") for s in states
+        where = {s["attributes"]["user_id"]: (s["entity_id"], s.get("state")) for s in states
                  if s.get("entity_id", "").startswith("person.") and s.get("attributes", {}).get("user_id")}
-        return {uid for uid in user_ids if uid in where and where[uid] != "home"}
+        try:
+            names = {u["id"]: u["name"] for u in self.users()}
+        except (OSError, RuntimeError):
+            names = {}
+        away = set()
+        for uid in user_ids:
+            name = names.get(uid, uid)
+            if uid not in where:
+                log(f"Poloha (notify.{service}): {name} nemá entitu osoby → beru jako doma.")
+                continue
+            entity, state = where[uid]
+            log(f"Poloha (notify.{service}): {name} {entity} = {state} → {'doma' if state == 'home' else 'není doma'}.")
+            if state != "home":
+                away.add(uid)
+        return away
 
     def alert_level(self, service: str) -> str:
         """The strongest level set for the members on this phone ("alarm", "high" or "").
@@ -1563,9 +1645,10 @@ class App:
 
     def home_alarm(self, user_ids: list[str], service: str) -> str:
         """ "alarm" if any of `user_ids` is at home, otherwise "high" (logged)."""
-        if set(user_ids) - self.away_users(user_ids):
+        if set(user_ids) - self.away_users(user_ids, service):
+            log(f"Poloha (notify.{service}): někdo z nich je doma → budík zvoní.")
             return "alarm"
-        log(f"Poloha: notify.{service} není doma, budík se pošle jen jako důrazné oznámení.")
+        log(f"Poloha (notify.{service}): nikdo z nich není doma → budík se pošle jen jako důrazné oznámení.")
         return "high"
 
     def send_notification(self, service: str, message: str, url: str | None = None,
@@ -1953,6 +2036,11 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         ha_users = {u["id"]: u for u in app.users()}
         members = app.settings["members"]
+        try:
+            switches = app.switch_entities()
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            log(f"Seznam přepínačů se nenačetl: {exc}")
+            switches = []
         self.send_json(200, {
             # Members are stored by Home Assistant user id; the name is looked up fresh, so
             # renaming someone in Home Assistant never breaks the link.
@@ -1963,11 +2051,13 @@ class Handler(BaseHTTPRequestHandler):
                     "phone": app.settings["phones"].get(user_id),
                     "nicknames": app.settings["nicknames"].get(user_id, []),
                     "alert": app.settings.get("alerts", {}).get(user_id, ""),
+                    "switch": app.settings.get("switches", {}).get(user_id, ""),
                 }
                 for user_id in members
             ],
             "candidates": [{"id": u["id"], "name": u["name"]} for u in ha_users.values() if u["id"] not in members],
             "phones": app.phones(),
+            "switches": switches,
             "admins_from_option": bool(app.admin_names()),
             "admins": [u["name"] for u in ha_users.values() if u["is_admin"]],
             "daily_notification_time": app.settings["daily_notification_time"],
@@ -2109,6 +2199,7 @@ class Handler(BaseHTTPRequestHandler):
         settings = self.app.settings
         phones, nicknames = settings["phones"], settings["nicknames"]
         alerts = settings.setdefault("alerts", {})
+        switches = settings.setdefault("switches", {})
         if not isinstance(body, dict):
             return
         allowed = valid_users | set(settings["members"])
@@ -2117,6 +2208,7 @@ class Handler(BaseHTTPRequestHandler):
             phones.pop(gone, None)
             nicknames.pop(gone, None)
             alerts.pop(gone, None)
+            switches.pop(gone, None)
         settings["members"] = members
         for user_id in members:
             entry = body[user_id]
@@ -2134,6 +2226,11 @@ class Handler(BaseHTTPRequestHandler):
                 alerts[user_id] = entry["alert"]
             else:
                 alerts.pop(user_id, None)
+            entity = str(entry.get("switch") or "").strip()
+            if entity.startswith(SWITCH_DOMAINS):
+                switches[user_id] = entity
+            else:
+                switches.pop(user_id, None)
 
     def post_test_notify(self, user: dict) -> None:
         """Send a user's notification of the day to the phone picked in the form (saved or not)."""

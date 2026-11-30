@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.0
+
+- Každý strávník může mít v nastavení **Přepínač oznámení**: vybraný pomocník `input_boolean.*`
+  nebo `switch.*` z Home Assistantu. Když je vypnutý (`off`), nechodí mu pozvánka při zahájení
+  objednávání, denní oznámení ani oznámení správci, že všichni vybrali. Oznámení o průběhu vlastní
+  objednávky (LINE Pay, zaplaceno, připraveno) chodí dál, stejně jako tlačítko Test. Bez přepínače
+  nebo když je nedostupný či smazaný, chodí oznámení jako dřív.
+- Log ukazuje každé rozhodnutí: u přepínače pro každého příjemce stav a jestli se posílá
+  („Přepínač (denní): Jana má input_boolean.… = off → neposílám“), u budíku polohu každého
+  (`person.*` a stav, nebo že entitu osoby nemá) a výsledek: budík zvoní, nebo jen důrazné.
+
 ## 0.18.9
 
 - Budík zvoní jen doma: když je člověk (entita `person.*` propojená s jeho účtem v Home Assistantu)

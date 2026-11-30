@@ -456,7 +456,7 @@
     return wrap;
   }
 
-  function userRow(user, phones) {
+  function userRow(user, phones, switches) {
     const row = document.createElement("div");
     row.className = "user";
     row.dataset.user = user.id;
@@ -512,6 +512,16 @@
     );
     alert.value = user.alert || "";
 
+    const toggle = document.createElement("select");
+    toggle.className = "notify-switch";
+    toggle.append(new Option("— vždy posílat —", ""));
+    for (const entity of switches) toggle.append(new Option(entity.label + " (" + entity.entity_id + ")", entity.entity_id));
+    if (user.switch && ![...toggle.options].some((o) => o.value === user.switch)) {
+      toggle.append(new Option(user.switch + " (v HA není)", user.switch));
+    }
+    toggle.value = user.switch || "";
+    toggle.title = "Když je přepínač vypnutý, nechodí pozvánky, denní oznámení ani oznámení správci.";
+
     const nicknames = document.createElement("textarea");
     nicknames.rows = 2;
     nicknames.placeholder = "Bez přezdívky se použije jméno";
@@ -534,7 +544,8 @@
       }
     });
 
-    row.append(head, field("Telefon", select), field("Oznámení", alert), field("Přezdívky", nicknames), status);
+    row.append(head, field("Telefon", select), field("Oznámení", alert),
+      field("Přepínač oznámení", toggle), field("Přezdívky", nicknames), status);
     return row;
   }
 
@@ -542,6 +553,7 @@
   const candidates = document.getElementById("candidates");
   const addButton = document.getElementById("add-user");
   let knownPhones = [];
+  let knownSwitches = [];
 
   function refreshCandidates() {
     const empty = candidates.options.length === 0;
@@ -561,7 +573,7 @@
     const option = candidates.selectedOptions[0];
     if (!option || !option.value) return;
     document.getElementById("users").append(
-      userRow({ id: option.value, name: option.text, nicknames: [] }, knownPhones),
+      userRow({ id: option.value, name: option.text, nicknames: [] }, knownPhones, knownSwitches),
     );
     option.remove();
     refreshCandidates();
@@ -572,7 +584,8 @@
   async function loadSettings() {
     const data = await api("api/admin");
     knownPhones = data.phones;
-    document.getElementById("users").replaceChildren(...data.members.map((u) => userRow(u, data.phones)));
+    knownSwitches = data.switches || [];
+    document.getElementById("users").replaceChildren(...data.members.map((u) => userRow(u, data.phones, knownSwitches)));
     candidates.replaceChildren(...data.candidates.map((u) => new Option(u.name, u.id)));
     refreshCandidates();
     if (!data.phones.length) {
@@ -629,6 +642,7 @@
       users[row.dataset.user] = {
         phone: row.querySelector("select").value,
         alert: row.querySelector("select.alert-level").value,
+        switch: row.querySelector("select.notify-switch").value,
         nicknames: lines(row.querySelector("textarea").value),
       };
     }
