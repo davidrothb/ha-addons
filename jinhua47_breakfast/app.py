@@ -1533,11 +1533,40 @@ class App:
             key=lambda p: p["label"].lower(),
         )
 
+    def away_users(self, user_ids: list[str]) -> set[str]:
+        """Those of `user_ids` whose Home Assistant person is not at home (state other than "home").
+
+        A user with no person entity counts as at home (nothing says otherwise); if the states cannot
+        be read, everyone counts as away, so an alarm never rings somewhere it should not."""
+        if self.dev or not user_ids:
+            return set()
+        try:
+            states = supervisor_call("GET", "/core/api/states") or []
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            log(f"Poloha: stavy Home Assistantu nejde načíst ({exc}), budík se pošle jen jako důrazné.")
+            return set(user_ids)
+        where = {s["attributes"].get("user_id"): s.get("state") for s in states
+                 if s.get("entity_id", "").startswith("person.") and s.get("attributes", {}).get("user_id")}
+        return {uid for uid in user_ids if uid in where and where[uid] != "home"}
+
     def alert_level(self, service: str) -> str:
-        """The strongest level set for the members on this phone ("alarm", "high" or "")."""
+        """The strongest level set for the members on this phone ("alarm", "high" or "").
+
+        "Alarm" rings only when one of the members who chose it is at home; otherwise it is "high"."""
         alerts = self.settings.get("alerts", {})
-        levels = {alerts.get(uid, "") for uid, phone in self.settings["phones"].items() if phone == service}
-        return next((level for level in ("alarm", "high") if level in levels), "")
+        on_phone = [uid for uid, phone in self.settings["phones"].items() if phone == service]
+        levels = {alerts.get(uid, "") for uid in on_phone}
+        level = next((level for level in ("alarm", "high") if level in levels), "")
+        if level == "alarm":
+            level = self.home_alarm([uid for uid in on_phone if alerts.get(uid) == "alarm"], service)
+        return level
+
+    def home_alarm(self, user_ids: list[str], service: str) -> str:
+        """ "alarm" if any of `user_ids` is at home, otherwise "high" (logged)."""
+        if set(user_ids) - self.away_users(user_ids):
+            return "alarm"
+        log(f"Poloha: notify.{service} není doma, budík se pošle jen jako důrazné oznámení.")
+        return "high"
 
     def send_notification(self, service: str, message: str, url: str | None = None,
                           title: str = "Jinhua47 Snídaně", who: str = "", level: str | None = None) -> None:
@@ -2120,8 +2149,11 @@ class Handler(BaseHTTPRequestHandler):
         if service not in {p["service"] for p in self.app.phones()}:
             self.send_json(400, {"error": f"Telefon notify.{service} v Home Assistantu není."})
             return
+        level = str(body.get("alert") or "")
+        if level == "alarm":  # the test follows the same rule: the alarm rings only at home
+            level = self.app.home_alarm([target["id"]], service)
         self.app.send_notification(service, self.app.notification_message(target["id"], target["name"]),
-                                   who=f"test {target['name']}", level=str(body.get("alert") or ""))
+                                   who=f"test {target['name']}", level=level)
         self.send_json(200, {"ok": True, "service": f"notify.{service}"})
 
 

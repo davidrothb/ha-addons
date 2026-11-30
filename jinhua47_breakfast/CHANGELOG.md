@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.9
+
+- Budík zvoní jen doma: když je člověk (entita `person.*` propojená s jeho účtem v Home Assistantu)
+  jinde než doma, oznámení přijde jen jako důrazné, bez zvonění. Kdo nemá entitu osoby, tomu budík
+  zvoní jako dřív. Platí to i pro „Vyzkoušet“; v logu je vidět „Poloha: … není doma“.
+
 ## 0.18.8
 
 - Dashboard Snídaně TV (rozvržení 6): okraj kolem celé obrazovky, aby karty nenarážely na kraj
