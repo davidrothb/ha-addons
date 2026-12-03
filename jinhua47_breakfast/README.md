@@ -17,7 +17,7 @@ nebo tlačítkem **Začít znovu** smazat.
 
 Správce vidí kartu **Dnešní objednávka** se všemi výběry a cenou. Tlačítkem **Schválit a poslat do košíku**
 výběry zamkne a doplněk je nahraje do košíku na účtu iding (košík tím **přepíše**). Kdo nevybral, vynechá se.
-Cenu pak spočítá i iding a doplněk ji porovná se svou. Tlačítkem **Znovu otevřít výběr** jde zámek zrušit.
+Cenu pak spočítá i iding a doplněk ji porovná se svou. Tlačítkem **Resetovat** jde zámek zrušit, výběry nechat nebo smazat.
 
 Po schválení správce vybere čas vyzvednutí a dá **Objednat a zaplatit**. Doplněk objednávku odešle
 jen tehdy, když košík na idingu sedí se schválenou objednávkou (počet kusů a cena). Správci, který

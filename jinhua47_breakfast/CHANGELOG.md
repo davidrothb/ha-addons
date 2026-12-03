@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.1
+
+- Jedno tlačítko **Resetovat** nahrazuje „Resetovat objednávku v doplňku“, „Znovu otevřít výběr“ a
+  „Smazat všechny výběry“. Je vidět, jakmile někdo vybral, i po schválení bez odeslané objednávky
+  (dřív chybělo). Okno podle stavu vysvětlí, co reset znamená, a nabídne nechat výběry a otevřít
+  znovu, nebo je smazat a začít od začátku. Objednávání zůstane otevřené a na idingu se nic nemění.
+
 ## 0.22.0
 
 - Samostatné pití: „Něco navíc?“ i volba bez setu (teď **Jen přílohy a pití**) mají dvě rozbalovací

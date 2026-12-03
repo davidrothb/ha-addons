@@ -515,7 +515,7 @@ class App:
         with self.lock:
             choices = self.choices()
             if self.approved is not None:
-                raise IdingError("Objednávka je schválená. Nejdřív dej „Znovu otevřít výběr“.")
+                raise IdingError("Objednávka je schválená. Nejdřív dej „Resetovat“ a „Nechat výběry a otevřít znovu“.")
             count = len(choices)
             choices.clear()
             self.admin_notified = {}
@@ -777,14 +777,14 @@ class App:
         def send(client: Iding):
             items = client.cart(menu.STORE)
             if not items:
-                raise IdingError("Košík na idingu je prázdný. Otevři výběr znovu a schval objednávku.")
+                raise IdingError("Košík na idingu je prázdný. Dej „Resetovat“, nech výběry a schval objednávku znovu.")
             check = client.check_order(menu.STORE, items, target_time, page_menu["version"])
             count = sum(item.get("quantity") or 0 for item in check.get("cart") or [])
             if check.get("total") != approved["our_total"] or count != approved["items"]:
                 raise IdingError(
                     f"V košíku na idingu je {count} ks za {check.get('total')} NT$, schváleno bylo "
                     f"{approved['items']} ks za {approved['our_total']} NT$. Nic se neobjednalo; "
-                    "otevři výběr znovu a schval objednávku."
+                    "dej „Resetovat“, nech výběry a schval objednávku znovu."
                 )
             log(f"iding spočítal košík: {count} ks za {check.get('total')} NT$, sedí se schválením; odesílám objednávku.")
             order = client.place_order(menu.STORE, check, target_time, page_menu["version"])
@@ -1032,23 +1032,28 @@ class App:
             self.fire_order_event(order, None)
         return dict(order)
 
-    def reset_order(self, by: str) -> None:
+    def reset_order(self, by: str, clear: bool = False) -> None:
         """Forget today's order in the add-on only, whatever its state on iding (nothing is sent there).
 
         For when the add-on is stuck (e.g. a payment that iding will no longer confirm and an
-        order the store will not cancel). The approval is dropped too, so the picks stay but are
-        unlocked; the watcher stops following the old order."""
+        order the store will not cancel), or after approval when the order is not going to be sent.
+        The approval is dropped too, so the picks are unlocked; with clear they are deleted as well.
+        Ordering stays open (or closed) as it was; the watcher stops following the old order."""
         with self.lock:
             self.choices()
             order = self.order
             self.order = None
             self.approved = None
+            count = len(self._choices)
+            if clear:
+                self._choices, self.admin_notified = {}, {}
             self.save_choices()
+        picks = f" Smazané výběry: {count}." if clear else " Výběry zůstaly."
         if order:
             log(f"{by} resetoval objednávku v doplňku (iding {order.get('id')}, stav {order.get('stage')}, "
-                f"číslo {order.get('order_number') or '–'}); na idingu se nic nezměnilo.")
+                f"číslo {order.get('order_number') or '–'}); na idingu se nic nezměnilo." + picks)
         else:
-            log(f"{by} resetoval objednávku v doplňku (žádná nebyla).")
+            log(f"{by} resetoval objednávku v doplňku (žádná odeslaná nebyla)." + picks)
 
     def follow_picked_up(self, order: dict, found: dict | None, update) -> None:
         """A paid order on its way to pickup: ready / closed / cancelled by the store.
@@ -1922,7 +1927,7 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/api/admin/new_round":
             self.guarded(lambda user: self.order_action(user, lambda: self.app.new_round(user["name"])), admin=True)
         elif route == "/api/admin/reset_order":
-            self.guarded(lambda user: self.order_action(user, lambda: self.app.reset_order(user["name"])), admin=True)
+            self.guarded(self.post_reset_order, admin=True)
         elif route == "/api/admin/cancel_order":
             self.guarded(lambda user: self.order_action(user, self.app.cancel_order), admin=True)
         elif route == "/api/admin/test_notify":
@@ -2067,6 +2072,11 @@ class Handler(BaseHTTPRequestHandler):
             log(f"{user['name']} smazal všechny dnešní výběry ({count}).")
 
         self.order_action(user, clear)
+
+    def post_reset_order(self, user: dict) -> None:
+        body = self.read_json()
+        clear = isinstance(body, dict) and body.get("clear") is True
+        self.order_action(user, lambda: self.app.reset_order(user["name"], clear))
 
     def post_close(self, user: dict) -> None:
         self.app.close_ordering()

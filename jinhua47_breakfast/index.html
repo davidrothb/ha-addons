@@ -135,13 +135,13 @@
     padding: 16px; background: rgba(0, 0, 0, .85); cursor: zoom-out;
   }
   .photo-view img { max-width: 100%; max-height: 100%; border-radius: 12px; }
-  #open-dialog {
+  dialog {
     width: min(420px, calc(100% - 32px)); padding: 20px 16px; border: 0; border-radius: 16px;
     background: var(--card); color: var(--text);
   }
-  #open-dialog::backdrop { background: rgba(0, 0, 0, .5); }
-  #open-dialog h3 { margin: 0 0 8px; }
-  #open-dialog p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  dialog h3 { margin: 0 0 8px; }
+  dialog p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
   .dialog-actions { display: grid; gap: 8px; }
   .dialog-actions button.secondary { padding: 12px; font-size: 15px; }
   .choice-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -270,10 +270,8 @@
     <p id="settleup-state" class="notice" hidden></p>
     <button id="settleup-retry" class="secondary" hidden>Zapsat do Settle Up znovu</button>
     <button id="new-round" class="primary" hidden>Další kolo</button>
-    <button id="reset-order" class="secondary" hidden>Resetovat objednávku v doplňku</button>
     <button id="approve" class="primary">Schválit a poslat do košíku</button>
-    <button id="unlock" class="secondary" hidden>Znovu otevřít výběr</button>
-    <button id="clear-all" class="secondary" hidden>Smazat všechny výběry</button>
+    <button id="reset-order" class="secondary" hidden>Resetovat</button>
     <p id="approve-hint" class="hint">Schválení zamkne výběry a přepíše košík na účtu iding. Nic se neobjedná ani nezaplatí.</p>
     <div id="approve-status" class="status" role="status"></div>
   </section>
@@ -339,6 +337,16 @@
     </section>
   </div>
 </main>
+
+<dialog id="reset-dialog">
+  <h3>Resetovat</h3>
+  <p id="reset-dialog-text"></p>
+  <div class="dialog-actions">
+    <button id="reset-keep" class="secondary">Nechat výběry a otevřít znovu</button>
+    <button id="reset-clear" class="secondary">Smazat výběry a začít od začátku</button>
+    <button id="reset-cancel" class="secondary">Zrušit</button>
+  </div>
+</dialog>
 
 <dialog id="open-dialog">
   <h3>Zahájit objednávání</h3>
@@ -1379,9 +1387,9 @@
 
   // --- admin: today's order, approval ---------------------------------------
   let isAdmin = false;
+  const resetDialog = document.getElementById("reset-dialog");
   const adminOrder = document.getElementById("admin-order");
   const approveButton = document.getElementById("approve");
-  const unlockButton = document.getElementById("unlock");
   const approveStatus = document.getElementById("approve-status");
 
   function overviewRow(left, right, muted) {
@@ -1428,9 +1436,6 @@
     if (data.opened) openedNote.textContent = "Objednávání zahájil " + data.opened.by + " v " + data.opened.at + ".";
     approveButton.hidden = !!approved || closed;
     approveButton.disabled = !data.groups.length;
-    unlockButton.hidden = !approved || (stage && stage !== "cancelled");
-    // Only before approval: approved picks are in the iding cart.
-    document.getElementById("clear-all").hidden = !!approved || !data.members.some((m) => m.choice);
     document.getElementById("approve-hint").hidden = !!approved || closed;
     renderOrderStage(approved, order);
   }
@@ -1472,11 +1477,13 @@
         + order?.target_time?.slice(-5) + ". Až bude připravená, přijde ti oznámení.",
       ready: "🍳 Připraveno k vyzvednutí" + (order?.order_number ? ", číslo " + order.order_number : "") + ".",
       closed: "✅ Objednávka" + (order?.order_number ? " " + order.order_number : "") + " je vyřízená.",
-      cancelled: "✖️ Objednávka byla zrušená. Můžeš objednat znovu, nebo otevřít výběr.",
+      cancelled: "✖️ Objednávka byla zrušená. Můžeš objednat znovu, nebo dát „Resetovat“.",
     };
     state.hidden = !texts[stage];
     state.textContent = texts[stage] || "";
-    document.getElementById("reset-order").hidden = !order;
+    document.getElementById("reset-order").hidden = !resetKind(lastOverview);
+    // The state the reset dialog described has changed meanwhile (e.g. the order got paid).
+    if (resetDialog.open && resetState(lastOverview) !== resetDialog.dataset.state) resetDialog.close();
     document.getElementById("new-round").hidden = !["paid", "ready", "closed"].includes(stage);
     const settled = order && ["paid", "ready", "closed"].includes(stage) ? order.settleup : null;
     const suState = document.getElementById("settleup-state");
@@ -1587,15 +1594,44 @@
     await adminAction(event.currentTarget, "api/admin/new_round", "Začínám další kolo…");
     if (!lastOverview?.opened && !lastOverview?.order) document.getElementById("open-button").click();
   });
-  document.getElementById("reset-order").addEventListener("click", (event) => {
-    if (!confirm("Resetovat objednávku jen v doplňku? Na idingu se nic nezmění: objednávka tam zůstane, "
-      + "jak je, a doplněk ji přestane sledovat. Schválení se zruší, výběry zůstanou.")) return;
-    adminAction(event.currentTarget, "api/admin/reset_order", "Resetuji objednávku…");
+  // The one way back, in the add-on only; the dialog says what it means in the state the order is in.
+  // Before approval there is nothing to reopen, only the picks to delete.
+  const resetButton = document.getElementById("reset-order");
+  const RESET_TEXTS = {
+    picks: () => "Ještě není schváleno. Smažou se dnešní výběry všech strávníků a každý bude vybírat znovu.",
+    approved: (d) => "Schváleno v " + d.approved.at + ", neodesláno. Na idingu se nic nezmění: košík tam zůstane "
+      + "a další schválení ho přepíše.",
+    unpaid: () => "Objednávka je odeslaná a nezaplacená. Na idingu zůstane, reset ji tam nezruší. Nejdřív ji zruš, "
+      + "jinak můžeš objednat dvakrát.",
+    paid: () => "Objednávka je zaplacená a na idingu platí dál. Doplněk ji přestane sledovat a nepůjde dopsat do "
+      + "Settle Up. Pro další objednávku dej raději „Další kolo“.",
+    closed: () => "Objednávka je vyřízená. Doplněk na ni zapomene a nepůjde dopsat do Settle Up. Pro další objednávku "
+      + "dej raději „Další kolo“.",
+    cancelled: () => "Objednávka je zrušená. Na idingu se nic nezmění.",
+  };
+  function resetKind(data) {
+    const stage = data?.order?.stage;
+    if (!stage) return data?.approved ? "approved" : data?.members.some((m) => m.choice) ? "picks" : "";
+    return { ordered: "unpaid", awaiting_payment: "unpaid", ready: "paid" }[stage] || stage;
+  }
+  function resetState(data) {
+    return [resetKind(data), data?.order?.id ?? "", data?.approved?.at ?? ""].join("|");
+  }
+  resetButton.addEventListener("click", () => {
+    const text = RESET_TEXTS[resetKind(lastOverview)];
+    if (!text) return;
+    document.getElementById("reset-dialog-text").textContent = text(lastOverview);
+    document.getElementById("reset-keep").hidden = resetKind(lastOverview) === "picks";
+    resetDialog.dataset.state = resetState(lastOverview);
+    resetDialog.showModal();
   });
-  document.getElementById("clear-all").addEventListener("click", (event) => {
-    if (!confirm("Smazat dnešní výběry všech strávníků? Každý bude vybírat znovu od začátku.")) return;
-    adminAction(event.currentTarget, "api/admin/clear", "Mažu výběry…");
-  });
+  const resetOrder = (clear) => {
+    resetDialog.close();
+    adminAction(resetButton, "api/admin/reset_order", "Resetuji objednávku…", { clear });
+  };
+  document.getElementById("reset-keep").addEventListener("click", () => resetOrder(false));
+  document.getElementById("reset-clear").addEventListener("click", () => resetOrder(true));
+  document.getElementById("reset-cancel").addEventListener("click", () => resetDialog.close());
   document.getElementById("close-button").addEventListener("click", (event) => {
     if (!confirm("Uzavřít objednávání? Ostatní uvidí jen hlášku, že objednávky nejsou otevřené. "
       + "Výběry i objednávka zůstanou a jde to zase otevřít.")) return;
@@ -1606,7 +1642,6 @@
     if (!confirm("Schválit objednávku? Výběry se zamknou a košík na idingu se přepíše.")) return;
     adminAction(approveButton, "api/admin/approve", "Přihlašuji se do idingu a plním košík…");
   });
-  unlockButton.addEventListener("click", () => adminAction(unlockButton, "api/admin/unlock", ""));
 
   // Show the saved choice once both it and the menu are loaded (unless already picking).
   function restoreChoice() {
