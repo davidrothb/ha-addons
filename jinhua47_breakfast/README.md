@@ -9,6 +9,7 @@ Zatím testovací základ: stránka pozdraví přihlášeného uživatele Home A
 vybere snídani: set, pití, teplotu (studené 冰 / teplé 溫) a velikost (malé 中 / velké 大) s cenou.
 Pak karta **Něco navíc?**: „Ano“ rozbalí přílohy z idingu (單點: vejce, hranolky, placky, maso…),
 jde jich zaškrtnout víc; „Ne“ nechá jen set.
+U každé přílohy jde nastavit počet kusů. Místo setu jde zvolit **Jen přílohy** (zatím bez pití).
 Menu se načítá z idingu. Nad sety je „Jako včera“ (poslední výběr z dřívějšího dne na jedno klepnutí) a sekce Oblíbené. Výběr se tlačítkem **Vybrat** uloží v doplňku (jen na dnešek) a lišta nahoře
 ukazuje všem, kdo už má vybráno a kdo ne. Dokud správce objednávku neuzavře, jde výběr změnit
 nebo tlačítkem **Začít znovu** smazat.

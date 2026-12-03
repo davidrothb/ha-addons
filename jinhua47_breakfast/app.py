@@ -118,7 +118,9 @@ ORDER_REOPENABLE = ("cancelled",)
 ORDER_EVENTS = ("ordered", "paid", "ready", "closed", "cancelled")
 TEMPERATURES = ("iced", "hot")
 SIZES = ("small", "large")
-MAX_EXTRAS = 10  # extras one member may add to a set
+MAX_EXTRAS = 10  # kinds of extras one member may pick
+MAX_EXTRA_QUANTITY = 9  # pieces of one extra
+NO_SET = menu.NO_SET  # extras only
 # Settings that were add-on options up to 0.4.0, copied over once.
 MIGRATED_OPTIONS = ("daily_notification_time", "notification_phrases", "page_phrases")
 
@@ -574,7 +576,8 @@ class App:
             info = menu.describe(page_menu, choice) if choice else None
             members.append({"id": user_id, "name": names[user_id], "choice": info})
             if choice:
-                key = (choice["set"], choice["drink"], choice["temp"], choice["size"], tuple(menu.extra_key(e) for e in menu.extra_entries(choice)))
+                key = (choice["set"], choice["drink"], choice["temp"], choice["size"],
+                       tuple((menu.extra_key(e), menu.extra_quantity(e)) for e in menu.extra_entries(choice)))
                 group = groups.setdefault(key, {**info, "quantity": 0, "names": []})
                 group["quantity"] += 1
                 group["names"].append(names[user_id])
@@ -605,11 +608,13 @@ class App:
             for user_id in self.settings["members"]:
                 choice = self.choices().get(user_id)
                 if choice and user_id in names:
-                    picks.setdefault((choice["set"], choice["drink"], choice["temp"], choice["size"]), [choice, 0])[1] += 1
+                    if choice["set"] != NO_SET:
+                        key = (choice["set"], choice["drink"], choice["temp"], choice["size"])
+                        picks.setdefault(key, [choice, 0])[1] += 1
                     for entry in menu.extra_entries(choice):
-                        extras.setdefault(menu.extra_key(entry), [entry, 0])[1] += 1
+                        extras.setdefault(menu.extra_key(entry), [entry, 0])[1] += menu.extra_quantity(entry)
                     picked[user_id] = choice
-        if not picks:
+        if not picked:
             raise IdingError("Zatím nikdo nemá vybráno.")
         account = self.settings["iding"]
         client = Iding()
@@ -1114,8 +1119,16 @@ class App:
             pass  # logged by send_notification
 
     def check_choice(self, body: dict) -> tuple[dict | None, str]:
-        """(choice, "") when set, drink, temperature, size and extras exist on today's menu, else (None, error)."""
+        """(choice, "") when set, drink, temperature, size and extras exist on today's menu, else (None, error).
+        With set NO_SET only extras are picked, at least one."""
         menu = self.menu()
+        if body.get("set") == NO_SET:
+            extras, error = self.check_extras(body, menu)
+            if not error and not extras:
+                error = "Vyber aspoň jednu přílohu."
+            if error:
+                return None, error
+            return {"set": NO_SET, "drink": None, "temp": None, "size": None, "extras": extras}, ""
         chosen_set = next((s for s in menu["sets"] if s["index"] == body.get("set")), None)
         if not chosen_set or chosen_set["sold_out"]:
             return None, "Tenhle set teď v nabídce není."
@@ -1130,9 +1143,17 @@ class App:
             return None, "Tohle pití takhle teplé nejde."
         if size not in SIZES or not drink["sizes"].get(size):
             return None, "Tuhle velikost pití nemá."
+        extras, error = self.check_extras(body, menu)
+        if error:
+            return None, error
+        return {"set": chosen_set["index"], "drink": drink["index"], "temp": temp, "size": size, "extras": extras}, ""
+
+    @staticmethod
+    def check_extras(body: dict, menu: dict) -> tuple[list[dict], str]:
+        """(extras with every option and the quantity filled in, "") or ([], error)."""
         wanted = body.get("extras") or []
         if not isinstance(wanted, list) or len(wanted) > MAX_EXTRAS:
-            return None, "Tolik příloh navíc nejde."
+            return [], "Tolik příloh navíc nejde."
         offered = {e["index"]: e for e in menu.get("extras", [])}
         extras: dict[int, dict] = {}
         for entry in wanted:
@@ -1141,25 +1162,27 @@ class App:
             index = entry.get("index") if isinstance(entry, dict) else None
             extra = offered.get(index) if isinstance(index, int) else None
             if not extra:
-                return None, "Tahle příloha navíc v menu není."
+                return [], "Tahle příloha navíc v menu není."
             if extra["sold_out"]:
-                return None, f"{extra['label']} je vyprodané."
+                return [], f"{extra['label']} je vyprodané."
+            quantity = entry.get("quantity", 1)
+            if type(quantity) is not int or not 1 <= quantity <= MAX_EXTRA_QUANTITY:
+                return [], f"{extra['label']}: počet kusů musí být 1 až {MAX_EXTRA_QUANTITY}."
             asked = entry.get("options") or {}
             if not isinstance(asked, dict):
-                return None, f"{extra['label']}: neplatné volby."
+                return [], f"{extra['label']}: neplatné volby."
             known = {str(o["index"]): o for o in extra["options"]}
             if any(str(k) not in known for k in asked):
-                return None, f"{extra['label']}: tahle volba v menu není."
+                return [], f"{extra['label']}: tahle volba v menu není."
             options = {}
             for key, option in known.items():  # every option, at the picked item or its default
                 item = asked.get(key, asked.get(option["index"], option["default"]))
                 if item not in {i["index"] for i in option["items"]}:
-                    return None, f"{extra['label']}: {option['label']} takhle nejde."
+                    return [], f"{extra['label']}: {option['label']} takhle nejde."
                 options[key] = item
-            extras.setdefault(index, {"index": index, "options": options})
+            extras.setdefault(index, {"index": index, "options": options, "quantity": quantity})
         # Menu order, each extra once: equal picks group together.
-        extras = [extras[i] for i in offered if i in extras]
-        return {"set": chosen_set["index"], "drink": drink["index"], "temp": temp, "size": size, "extras": extras}, ""
+        return [extras[i] for i in offered if i in extras], ""
 
     def previous_choice(self, user_id: str) -> dict | None:
         """The member's last ordered pick (also from today's earlier round), described on today's menu, or None.

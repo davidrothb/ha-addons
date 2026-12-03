@@ -15,6 +15,7 @@ SET_SUBCATEGORY = "套餐"
 MAIN_COLLECTION = "主餐"
 DRINK_COLLECTION = "飲料"
 EXTRAS_SUBCATEGORY = "單點"
+NO_SET = "none"  # a choice's "set" when it is extras only; its drink, temp and size are None
 
 # Drinks offered with a set, in the order the page lists them: {Chinese name: (label, what it is)}.
 DRINKS = {
@@ -160,13 +161,26 @@ def option_price(option: dict, item: dict) -> int:
 
 
 def extra_entries(choice: dict) -> list[dict]:
-    """The extras of a saved choice as [{"index", "options": {option index (str): item index}}]."""
+    """The extras of a saved choice as [{"index", "options": {option index (str): item index}, "quantity"}]
+    (quantity may be missing in older picks: 1)."""
     return [{"index": e, "options": {}} if isinstance(e, int) else e for e in choice.get("extras") or []]
 
 
 def extra_key(entry: dict) -> tuple:
     """Equal extras (same entree, same options) share a cart item."""
     return entry["index"], tuple(sorted((str(k), v) for k, v in (entry.get("options") or {}).items()))
+
+
+def photo_url(menu: dict, entree: dict) -> str | None:
+    """iding's photo of an entree, or None. Like the site, the .webp next to the .jpg (a third of the size)."""
+    base, name = menu.get("photo_url") or "", entree.get("photo") or ""
+    if not base.startswith("https://") or not name:
+        return None
+    return f"{base}/{re.sub(r'[.]jpe?g$', '.webp', name)}"
+
+
+def extra_quantity(entry: dict) -> int:
+    return entry.get("quantity", 1)
 
 
 def slug(label: str) -> str:
@@ -285,6 +299,7 @@ def build_menu(raw: dict, inventory: list | None = None) -> dict:
             "label": EXTRA_LABELS.get(entree["name"], entree["name"]),
             "price": entree.get("price") or 0,
             "options": extra_options,
+            "photo": photo_url(menu, entree),
             "sold_out": index in sold_out,
         })
 
@@ -401,6 +416,13 @@ def cart_items(raw: dict, picks: list[tuple[dict, int]], extras: list[tuple[dict
 def describe(menu: dict, choice: dict) -> dict:
     """{"set", "drink", "extras", "text", "short", "price"} for a saved choice, using the page menu from
     build_menu(); short is set + drink + extras without temperature, size and the extras' options (for the TV)."""
+    extras = [describe_extra(menu, entry) for entry in extra_entries(choice)]
+    extras_text = ", ".join(e["text"] for e in extras)
+    if choice["set"] == NO_SET:
+        return {
+            "set": "Jen přílohy", "drink": "", "extras": extras_text, "text": extras_text,
+            "short": ", ".join(e["label"] for e in extras), "price": sum(e["price"] for e in extras),
+        }
     chosen_set = next((s for s in menu["sets"] if s["index"] == choice["set"]), None)
     drink = next((d for d in menu["drinks"] if d["index"] == choice["drink"]), None)
     if not chosen_set or not drink:
@@ -408,8 +430,6 @@ def describe(menu: dict, choice: dict) -> dict:
     size = drink["sizes"].get(choice["size"]) or {}
     temp = "teplé" if choice["temp"] == "hot" else "studené"
     size_name = "velké" if choice["size"] == "large" else "malé"
-    extras = [describe_extra(menu, entry) for entry in extra_entries(choice)]
-    extras_text = ", ".join(e["text"] for e in extras)
     return {
         "set": chosen_set["label"],
         "drink": f"{drink['label']}, {temp}, {size_name}",
@@ -423,7 +443,7 @@ def describe(menu: dict, choice: dict) -> dict:
 
 
 def describe_extra(menu: dict, entry: dict) -> dict:
-    """{"label", "text", "price"} of one extra: "Míchaná vejce (kečup)"; options left at their default
+    """{"label", "text", "price"} of one extra, all its pieces together: "2× Míchaná vejce (kečup)"; options left at their default
     are not named, and a yes/no option only when it is yes."""
     extra = next((e for e in menu.get("extras", []) if e["index"] == entry["index"]), None)
     if not extra:
@@ -437,4 +457,6 @@ def describe_extra(menu: dict, entry: dict) -> dict:
         price += item["price"]
         if picked != option["default"] and item["text"]:
             words.append(item["text"])
-    return {"label": extra["label"], "text": extra["label"] + (f" ({', '.join(words)})" if words else ""), "price": price}
+    quantity = extra_quantity(entry)
+    label = (f"{quantity}× " if quantity > 1 else "") + extra["label"]
+    return {"label": label, "text": label + (f" ({', '.join(words)})" if words else ""), "price": price * quantity}

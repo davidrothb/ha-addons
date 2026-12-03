@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- Přílohy jdou objednat i bez setu: pod Oblíbenými je **Bez setu → Jen přílohy**, které rovnou otevře
+  seznam příloh s volbami (zatím bez pití). Platí i pro „Jako včera“, správce, TV a Settle Up.
+- U každé zaškrtnuté přílohy jde nastavit počet kusů (1 až 9), i k setu; všechny kusy mají stejné volby.
+- Přílohy, které mají na idingu fotku, ji ukazují na kartě; klepnutím se zvětší.
+
 ## 0.20.1
 
 - Dashboard Snídaně TV (rozvržení 7): čas vyzvednutí je v ukazateli postupu pod krokem
