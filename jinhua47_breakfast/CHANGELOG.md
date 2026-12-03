@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.0
+
+- Samostatné pití: „Něco navíc?“ i volba bez setu (teď **Jen přílohy a pití**) mají dvě rozbalovací
+  skupiny, Pití a Přílohy. Pití jsou všechny samostatné nápoje z idingu i káva, s velikostí, teplotou,
+  sladkostí a mlékem; méně běžné jsou pod „Další nápoje“. Objednat jde i jen pití.
+- Tip pro dnešek zmizí 24 hodin po uložení (dřív zůstal, dokud ho správce nesmazal). Nový tip má
+  svítící animovaný rámeček a štítek „Nový“, dokud ho člověk neměl 20 sekund na obrazovce nebo na něj
+  neklepl. Tip uložený před aktualizací vydrží ještě 24 hodin od prvního spuštění.
+- Když iding neodpoví včas, doplněk použije uložené menu a dál sleduje objednávku (dřív sledování
+  skončilo). Při odeslání a platbě upozorní, že to mohlo proběhnout, místo rady zaplatit znovu.
+
 ## 0.21.0
 
 - Přílohy jdou objednat i bez setu: pod Oblíbenými je **Bez setu → Jen přílohy**, které rovnou otevře

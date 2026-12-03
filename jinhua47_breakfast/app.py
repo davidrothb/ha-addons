@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import menu
 import tv
-from iding import Iding, IdingError
+from iding import Iding, IdingError, IdingTimeout
 from settleup import SettleUp, SettleUpError, SettleUpUncertain
 
 SUPERVISOR = "http://supervisor"
@@ -94,8 +94,10 @@ DEFAULT_SETTINGS = {
         "dneska je ideální den na vajíčka.",
     ],
     "page_phrases": ["dneska ti to sluší.", "káva už čeká.", "vyber si něco dobrého."],
-    # Free text shown to members above the menu ("Tip pro dnešek"); empty = not shown.
+    # Free text shown to members above the menu ("Tip pro dnešek") for TIP_SECONDS after it was
+    # saved (daily_tip_at, Unix time; also tells pages a new tip from one already seen); empty = not shown.
     "daily_tip": "",
+    "daily_tip_at": 0,
     # The ticker at the top of the page: one entry per member, a phrase by whether they have chosen.
     "ticker_chosen_phrases": ["má jasno.", "už se těší.", "vybral jako šampion."],
     "ticker_pending_phrases": ["pořád neví, co chce.", "zdržuje celou výpravu.", "ještě spí?"],
@@ -118,6 +120,7 @@ ORDER_REOPENABLE = ("cancelled",)
 ORDER_EVENTS = ("ordered", "paid", "ready", "closed", "cancelled")
 TEMPERATURES = ("iced", "hot")
 SIZES = ("small", "large")
+TIP_SECONDS = 24 * 3600
 MAX_EXTRAS = 10  # kinds of extras one member may pick
 MAX_EXTRA_QUANTITY = 9  # pieces of one extra
 NO_SET = menu.NO_SET  # extras only
@@ -341,6 +344,9 @@ class App:
             self.settings["members"] = list(dict.fromkeys([*self.settings["phones"], *self.settings["nicknames"]]))
         self.migrate_options(stored)
         if self.settings.pop("test_mode", None) is not None:  # test mode was removed in 0.18.3
+            self.save_settings()
+        if self.settings.get("daily_tip") and not self.settings.get("daily_tip_at"):
+            self.settings["daily_tip_at"] = int(time.time())  # up to 0.21.0 a tip had no end: its day starts now
             self.save_settings()
         self.lock = threading.Lock()
         self.settleup_busy: set = set()  # ids of orders being written to Settle Up right now
@@ -848,6 +854,9 @@ class App:
         try:
             result = self.with_iding(lambda client: client.line_pay_confirm(
                 menu.STORE, order["item_name"], order["bank_transaction_id"]))
+        except IdingTimeout as exc:  # it may have gone through: never advise paying again here
+            raise IdingError("iding na potvrzení platby neodpověděl včas, platba mohla projít. Neplať znovu: "
+                             "doplněk stav zkontroluje sám do minuty, jinak se podívej na iding.tw.") from exc
         except IdingError as exc:
             raise IdingError(
                 f"LINE Pay platbu nedokončil ({exc}). Tahle platba asi neprošla nebo vypršela: dej "
@@ -1125,7 +1134,7 @@ class App:
         if body.get("set") == NO_SET:
             extras, error = self.check_extras(body, menu)
             if not error and not extras:
-                error = "Vyber aspoň jednu přílohu."
+                error = "Vyber aspoň jednu věc."
             if error:
                 return None, error
             return {"set": NO_SET, "drink": None, "temp": None, "size": None, "extras": extras}, ""
@@ -1153,16 +1162,16 @@ class App:
         """(extras with every option and the quantity filled in, "") or ([], error)."""
         wanted = body.get("extras") or []
         if not isinstance(wanted, list) or len(wanted) > MAX_EXTRAS:
-            return [], "Tolik příloh navíc nejde."
+            return [], "Tolik položek navíc nejde."
         offered = {e["index"]: e for e in menu.get("extras", [])}
         extras: dict[int, dict] = {}
         for entry in wanted:
             # {"index", "options": {option index: item index}}; a bare index (saved before options) = defaults
             entry = {"index": entry, "options": {}} if isinstance(entry, int) else entry
             index = entry.get("index") if isinstance(entry, dict) else None
-            extra = offered.get(index) if isinstance(index, int) else None
+            extra = offered.get(index) if type(index) is int else None
             if not extra:
-                return [], "Tahle příloha navíc v menu není."
+                return [], "Tahle položka navíc v menu není."
             if extra["sold_out"]:
                 return [], f"{extra['label']} je vyprodané."
             quantity = entry.get("quantity", 1)
@@ -1177,7 +1186,7 @@ class App:
             options = {}
             for key, option in known.items():  # every option, at the picked item or its default
                 item = asked.get(key, asked.get(option["index"], option["default"]))
-                if item not in {i["index"] for i in option["items"]}:
+                if type(item) is not int or item not in {i["index"] for i in option["items"]}:
                     return [], f"{extra['label']}: {option['label']} takhle nejde."
                 options[key] = item
             extras.setdefault(index, {"index": index, "options": options, "quantity": quantity})
@@ -1385,7 +1394,7 @@ class App:
                 "earlier": earlier_texts,
                 "steps": steps,
                 "cancelled_at": cancelled_at,
-                "tip": (self.settings.get("daily_tip") or "").strip(),
+                "tip": self.tip()["text"],
             },
         }
 
@@ -1531,6 +1540,20 @@ class App:
             except (urllib.error.URLError, OSError):
                 pass  # logged by send_notification
         log("Denní oznámení odeslána.")
+
+    def tip(self) -> dict:
+        """The tip while it lasts: {"text", "id", "left" (seconds)}; text "" when there is none."""
+        text = (self.settings.get("daily_tip") or "").strip()
+        at = self.settings.get("daily_tip_at") or 0
+        left = at + TIP_SECONDS - int(time.time())
+        return {"text": text, "id": at, "left": left} if text and left > 0 else {"text": "", "id": 0, "left": 0}
+
+    def set_tip(self, text: str) -> None:
+        """A new text starts its day now; saving the same one again while it lasts changes nothing."""
+        if text != self.tip()["text"]:
+            # Never the same id twice, or a page would take the new tip for one it has seen.
+            at = max(int(time.time()), (self.settings.get("daily_tip_at") or 0) + 1)
+            self.settings.update(daily_tip=text, daily_tip_at=at)
 
     def save_settings(self) -> None:
         tmp = self.settings_file.with_suffix(".tmp")
@@ -1964,7 +1987,7 @@ class Handler(BaseHTTPRequestHandler):
             "mine": mine,
             "previous": self.app.previous_choice(user["id"]) if self.app.is_member(user["id"]) else None,
             "locked": locked,
-            "tip": self.app.settings.get("daily_tip", ""),
+            "tip": self.app.tip(),
             # For the ticker: how far today's order got, and when it is picked up.
             "stage": order.get("stage"),
             "pickup": (order.get("target_time") or "")[-5:],
@@ -2121,7 +2144,7 @@ class Handler(BaseHTTPRequestHandler):
             "daily_notification_time": app.settings["daily_notification_time"],
             "notification_phrases": app.settings["notification_phrases"],
             "page_phrases": app.settings["page_phrases"],
-            "daily_tip": app.settings.get("daily_tip", ""),
+            "daily_tip": app.tip()["text"],
             "ticker_chosen_phrases": app.settings["ticker_chosen_phrases"],
             "ticker_pending_phrases": app.settings["ticker_pending_phrases"],
             "notify_admin_ready": app.settings["notify_admin_ready"],
@@ -2171,7 +2194,8 @@ class Handler(BaseHTTPRequestHandler):
             for key in ("notification_phrases", "page_phrases", "ticker_chosen_phrases", "ticker_pending_phrases"):
                 settings[key] = clean_lines(body.get(key))
             settings["notify_admin_ready"] = bool(body.get("notify_admin_ready"))
-            settings["daily_tip"] = str(body.get("daily_tip") or "").strip()[:1000]
+            if "daily_tip" in body:  # the page sends it only when it was edited
+                app.set_tip(str(body["daily_tip"] or "").strip()[:1000])
             iding = body.get("iding") or {}
             settings["iding"]["phone"] = str(iding.get("phone") or "").strip()
             if iding.get("password"):

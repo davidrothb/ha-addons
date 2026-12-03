@@ -161,8 +161,36 @@
     border: 2px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
   .stepper button:disabled { opacity: .45; cursor: not-allowed; }
   .stepper output { min-width: 1.5em; text-align: center; font-weight: 600; }
+  .fold { border: 2px solid var(--line); border-radius: 12px; padding: 0 12px; }
+  .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 52px; font-weight: 600; cursor: pointer;
+    list-style: none; }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: "▸"; color: var(--muted); }
+  .fold[open] > summary::after { content: "▾"; }
+  .fold > summary > span:first-child { flex: 1; min-width: 0; }
+  .fold[open] { padding-bottom: 12px; }
+  .fold .fold { margin-top: 8px; }
+  #more:not([hidden]) + #extras-group { margin-top: 8px; } /* same gap as between the cards */
+  .fold-count { font-size: 13px; font-weight: 400; color: var(--muted); }
   .chip-price { color: var(--muted); font-weight: 400; margin-left: 4px; }
   #tip h3 { margin: 0 0 6px; }
+  /* A tip this browser has not shown yet: a light runs around the frame and the card glows. */
+  @property --tip-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  #tip.new {
+    border: 3px solid transparent;
+    background: linear-gradient(var(--card), var(--card)) padding-box,
+      conic-gradient(from var(--tip-angle), var(--accent) 0 35%, #fde047 50%, var(--accent) 65% 100%) border-box;
+    animation: tip-run 2s linear infinite, tip-glow 1.4s ease-in-out infinite alternate;
+  }
+  #tip.new h3::after {
+    content: "Nový"; margin-left: 8px; padding: 2px 8px; border-radius: 999px; vertical-align: middle;
+    background: var(--accent); color: var(--accent-text); font-size: 12px;
+  }
+  @keyframes tip-run { to { --tip-angle: 360deg; } }
+  @keyframes tip-glow { from { box-shadow: 0 0 0 0 transparent; } to { box-shadow: 0 0 18px 3px var(--accent); } }
+  @media (prefers-reduced-motion: reduce) {
+    #tip.new { animation: none; box-shadow: 0 0 18px 3px var(--accent); }
+  }
   .tip-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
   .choice-sub { font-size: 13px; color: var(--muted); }
   .choice-price { font-size: 14px; color: var(--muted); white-space: nowrap; }
@@ -294,8 +322,7 @@
       <h3 id="extras-title">Něco navíc?</h3>
       <div id="more" class="choices two" role="radiogroup" aria-label="Něco navíc"></div>
       <div id="extras-group" hidden>
-        <h4 id="extras-subtitle" class="group-title">Přílohy navíc</h4>
-        <div id="extras" class="choices" role="group" aria-label="Přílohy navíc"></div>
+        <div id="extras" class="choices" role="group" aria-label="Pití a přílohy navíc"></div>
       </div>
     </section>
     <section id="summary" class="summary" hidden>
@@ -363,7 +390,7 @@
     <label class="field">Tip pro dnešek
       <textarea id="daily-tip" rows="3" placeholder="Prázdné = tip se neukáže"></textarea>
     </label>
-    <p class="hint">Strávníci ho uvidí nad výběrem jídla, hned po uložení. Zůstane tam, dokud ho nesmažeš.</p>
+    <p class="hint">Strávníci ho uvidí nad výběrem jídla, hned po uložení. Po 24 hodinách sám zmizí.</p>
   </section>
   <section class="form">
     <h3>Lišta nahoře</h3>
@@ -581,6 +608,7 @@
   // --- members: added and removed on the page, stored on Save --------------
   const candidates = document.getElementById("candidates");
   const addButton = document.getElementById("add-user");
+  let loadedTip = ""; // the tip as the settings form got it
   let knownPhones = [];
   let knownSwitches = [];
 
@@ -623,7 +651,7 @@
     document.getElementById("daily-time").value = data.daily_notification_time || "";
     document.getElementById("notification-phrases").value = data.notification_phrases.join("\n");
     document.getElementById("page-phrases").value = data.page_phrases.join("\n");
-    document.getElementById("daily-tip").value = data.daily_tip || "";
+    loadedTip = document.getElementById("daily-tip").value = data.daily_tip || "";
     document.getElementById("ticker-chosen-phrases").value = data.ticker_chosen_phrases.join("\n");
     document.getElementById("ticker-pending-phrases").value = data.ticker_pending_phrases.join("\n");
     document.getElementById("notify-admin-ready").checked = data.notify_admin_ready;
@@ -675,19 +703,22 @@
         nicknames: lines(row.querySelector("textarea").value),
       };
     }
+    const tipText = document.getElementById("daily-tip").value;
     try {
       const body = await post("api/admin/settings", {
         users,
         daily_notification_time: document.getElementById("daily-time").value,
         notification_phrases: lines(document.getElementById("notification-phrases").value),
         page_phrases: lines(document.getElementById("page-phrases").value),
-        daily_tip: document.getElementById("daily-tip").value,
+        // Only an edited tip: its day starts when it is saved, and an expired one must not come back.
+        ...(tipText !== loadedTip ? { daily_tip: tipText } : {}),
         ticker_chosen_phrases: lines(document.getElementById("ticker-chosen-phrases").value),
         ticker_pending_phrases: lines(document.getElementById("ticker-pending-phrases").value),
         notify_admin_ready: document.getElementById("notify-admin-ready").checked,
         iding: { phone: document.getElementById("iding-phone").value, password: passwordInput.value },
         settleup: suPayload(),
       });
+      loadedTip = tipText;
       setPasswordPlaceholder(body.password_set);
       suSaved(body.settleup);
       show(status, "ok", "Uloženo.");
@@ -957,7 +988,7 @@
       const item = pickedItem(option, entry);
       if (!item) continue;
       price += item.price;
-      if (item.index !== option.default && item.text) words.push(item.text);
+      if ((item.index !== option.default || option.always_named) && item.text) words.push(item.text);
     }
     const label = (entry.quantity > 1 ? entry.quantity + "× " : "") + extra.label;
     return { extra, entry, price: price * entry.quantity, text: label + (words.length ? " (" + words.join(", ") + ")" : "") };
@@ -993,14 +1024,63 @@
     return row;
   }
 
-  // The list of extras: a checkbox card each; a ticked one shows its options underneath.
+  // Extras in two folding groups, drinks and food; the less common drinks fold inside the first one.
+  // A group starts open when something in it is picked, then stays as the member leaves it.
+  const openGroups = {};
+  function fold(key, title, extras, bodies) {
+    const details = document.createElement("details");
+    details.className = "fold";
+    const picked = currentExtras().filter((e) => extras.includes(e.extra));
+    openGroups[key] ??= picked.length ? true : null;
+    details.open = !!openGroups[key];
+    const summary = document.createElement("summary");
+    const name = document.createElement("span");
+    name.textContent = title;
+    const count = document.createElement("span");
+    count.className = "fold-count";
+    count.textContent = picked.length ? picked.reduce((n, e) => n + e.entry.quantity, 0) + " vybráno · "
+      + money(picked.reduce((sum, e) => sum + e.price, 0)) : "";
+    summary.append(name, count);
+    summary.addEventListener("click", () => { openGroups[key] = !details.open; });
+    details.append(summary, ...bodies);
+    return details;
+  }
+
   function renderExtras(container) {
-    container.replaceChildren(...(menu.extras || []).flatMap((extra) => {
+    const of = (test) => (menu.extras || []).filter(test);
+    const isDrink = (e) => e.group === "drink" || e.group === "coffee";
+    const drinks = of(isDrink), food = of((e) => !isDrink(e));
+    const more = drinks.filter((e) => e.more);
+    const coffee = more.filter((e) => e.group === "coffee");
+    const groups = [];
+    if (drinks.length) {
+      const bodies = [extraCards(drinks.filter((e) => !e.more))];
+      if (more.length) {
+        const inner = [extraCards(more.filter((e) => e.group !== "coffee"))];
+        if (coffee.length) {
+          const title = document.createElement("h4");
+          title.className = "group-title";
+          title.textContent = "☕ Káva";
+          inner.push(title, extraCards(coffee));
+        }
+        bodies.push(fold("more", "Další nápoje (káva, sója, kakao…)", more, inner));
+      }
+      groups.push(fold("drinks", "🥤 Pití", drinks, bodies));
+    }
+    if (food.length) groups.push(fold("food", "🍟 Přílohy", food, [extraCards(food)]));
+    container.replaceChildren(...groups);
+  }
+
+  // A checkbox card each; a ticked one shows its options underneath.
+  function extraCards(extras) {
+    const list = document.createElement("div");
+    list.className = "choices";
+    list.append(...extras.flatMap((extra) => {
       const entry = order.extras.find((e) => e.index === extra.index);
       const card = document.createElement("div");
       choices(card, "extras", [{
         value: extra.index, name: extra.label, price: "+" + extra.price, photo: extra.photo,
-        sub: extra.sold_out ? "vyprodáno" : "", disabled: extra.sold_out && !entry,
+        sub: extra.sold_out ? "vyprodáno" : extra.contents, disabled: extra.sold_out && !entry,
       }], entry ? [extra.index] : [], (v, checked) => {
         const others = order.extras.filter((e) => e.index !== extra.index);
         if (checked) others.push({ index: extra.index, options: defaultOptions(extra), quantity: 1 });
@@ -1047,6 +1127,7 @@
       }
       return [...parts, box];
     }));
+    return list;
   }
 
   function renderOrder() {
@@ -1085,7 +1166,7 @@
     const offeredExtras = (menu.extras || []).filter((e) => !e.sold_out);
     document.getElementById("no-set-group").hidden = !offeredExtras.length && !noSet;
     choices(document.getElementById("no-set"), "set", [{
-      value: NO_SET, name: "Jen přílohy", sub: "vejce, hranolky, placky…",
+      value: NO_SET, name: "Jen přílohy a pití", sub: "vejce, hranolky, placky, čaj, káva…",
       price: offeredExtras.length ? "od " + money(Math.min(...offeredExtras.map((e) => e.price))) : "",
     }], order.set, (v) => { order.set = v; update(); reveal("extras-step"); });
     choices(document.getElementById("sets"), "set", menu.sets.filter((s) => !s.favorite).map(setCard), order.set, pickSet);
@@ -1115,20 +1196,19 @@
       ], order.size, (v) => { order.size = v; update(); reveal(order.more ? "summary" : "extras-step"); });
     }
 
-    // Extras: "Ano" opens the list of side dishes (several can be ticked), "Ne" goes on to the summary.
+    // Extras: "Ano" opens the lists of drinks and side dishes (several can be ticked), "Ne" goes on to the summary.
     // Without a set the list is open right away.
     const sized = drink && order.temp && order.size;
     document.getElementById("extras-step").hidden = !(sized || noSet);
     document.getElementById("extras-group").hidden = !(noSet || (sized && order.more === "yes"));
-    document.getElementById("extras-title").textContent = noSet ? "Přílohy" : "Něco navíc?";
-    document.getElementById("extras-subtitle").hidden = noSet;
+    document.getElementById("extras-title").textContent = noSet ? "Pití a přílohy" : "Něco navíc?";
     document.getElementById("more").hidden = noSet;
     if (sized) {
       const picked = currentExtras();
       choices(document.getElementById("more"), "more", [
         { value: "no", name: "Ne", sub: "jen set" },
         { value: "yes", name: "Ano", sub: picked.length ? "vybráno " + picked.reduce((n, e) => n + e.entry.quantity, 0)
-          : "přílohy k setu", price: picked.length ? plus(extrasPrice()) : "" },
+          : "přílohy nebo další pití", price: picked.length ? plus(extrasPrice()) : "" },
       ], order.more, (v) => {
         order.more = v;
         if (v === "no") order.extras = [];
@@ -1145,7 +1225,7 @@
       const extras = currentExtras();
       const empty = noSet && !extras.length;
       const extrasText = extras.map((e) => e.text).join(", ");
-      document.getElementById("summary-text").textContent = noSet ? extrasText || "Jen přílohy" : set.label + " + " + drink.label + ", "
+      document.getElementById("summary-text").textContent = noSet ? extrasText || "Bez setu" : set.label + " + " + drink.label + ", "
         + (order.temp === "hot" ? "teplé" : "studené") + ", " + (order.size === "large" ? "velké" : "malé")
         + (extrasText ? " + " + extrasText : "");
       document.getElementById("summary-price").textContent =
@@ -1158,7 +1238,7 @@
         : browseOnly ? "Potvrdit půjde, až správce otevře objednávání. Výběr ti tu zůstane." : "";
       summaryHint.hidden = !summaryHint.textContent;
       saveChoiceButton.textContent = browseOnly ? "Objednávky ještě nejsou otevřené"
-        : empty ? "Vyber aspoň jednu přílohu" : saved ? "Vybráno ✓" : savedChoice ? "Uložit změnu" : "Vybrat";
+        : empty ? "Vyber aspoň jednu věc" : saved ? "Vybráno ✓" : savedChoice ? "Uložit změnu" : "Vybrat";
     }
     document.getElementById("locked-note").hidden = !locked;
     restartButton.hidden = !savedChoice || locked;
@@ -1225,6 +1305,42 @@
     }
   });
 
+  // The tip of the day, until it runs out. A new one is animated until it has been on the screen
+  // for TIP_SEEN_MS or is tapped; the browser then remembers it as seen.
+  const TIP_KEY = "jinhua47-tip-seen";
+  const TIP_SEEN_MS = 20000;
+  const tipCard = document.getElementById("tip");
+  let tipId = 0, tipSeenId = 0, tipExpiry, tipTimer;
+  try { tipSeenId = Number(localStorage.getItem(TIP_KEY)) || 0; } catch {}
+  function showTip(tip) {
+    tipId = tip?.text ? tip.id : 0;
+    tipCard.hidden = !tipId;
+    document.getElementById("tip-text").textContent = tip?.text || "";
+    const isNew = tipId !== 0 && tipId !== tipSeenId;
+    if (tipId !== tipTimerId) tipWatch(); // replaced while on the screen: its time starts over
+    tipCard.classList.toggle("new", isNew);
+    clearTimeout(tipExpiry);
+    if (tipId) tipExpiry = setTimeout(() => showTip(null), tip.left * 1000);
+  }
+  function tipSeen() {
+    if (!tipId || tipId === tipSeenId) return;
+    tipSeenId = tipId;
+    try { localStorage.setItem(TIP_KEY, String(tipId)); } catch {}
+    clearTimeout(tipTimer);
+    tipCard.classList.remove("new");
+  }
+  tipCard.addEventListener("click", tipSeen);
+  let tipInView = false;
+  let tipTimerId = 0; // the tip the running timer is for
+  function tipWatch() {
+    clearTimeout(tipTimer);
+    if (!tipInView || document.hidden || !tipId || tipId === tipSeenId) return;
+    const id = tipTimerId = tipId;
+    tipTimer = setTimeout(() => { if (id === tipId) tipSeen(); else tipWatch(); }, TIP_SEEN_MS);
+  }
+  new IntersectionObserver((entries) => { tipInView = entries.at(-1).isIntersecting; tipWatch(); }).observe(tipCard);
+  document.addEventListener("visibilitychange", tipWatch);
+
   // Ticker, own saved choice and the lock, from /api/status or a choice change.
   function applyStatus(data) {
     // The admin opened (or midnight closed) ordering since the page loaded: load it again,
@@ -1246,9 +1362,7 @@
     const [emoji, phrase] = stages[data.stage] || ["🔒", "je uzavřená."];
     const lockEntry = { emoji, name: "Objednávka", phrase, chosen: true };
     renderTicker(locked ? [lockEntry, ...data.ticker] : data.ticker);
-    const tip = (data.tip || "").trim();
-    document.getElementById("tip").hidden = !tip;
-    document.getElementById("tip-text").textContent = tip;
+    showTip(data.tip);
     previousChoice = data.previous || null;
     const mineChanged = choiceKey(data.mine || {}) !== choiceKey(savedChoice || {});
     const hadSaved = !!savedChoice;

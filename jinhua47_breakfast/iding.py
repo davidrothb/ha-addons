@@ -4,6 +4,7 @@ The API is not public: request shapes come from a recording of the site, so
 expect them to change without notice. The session is a cookie set by login.
 """
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -18,6 +19,10 @@ USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Ge
 
 class IdingError(Exception):
     """A failure worth showing to the user as is."""
+
+
+class IdingTimeout(IdingError):
+    """No answer after the request went out: a change (order, payment) may have happened all the same."""
 
 
 class Iding:
@@ -48,6 +53,10 @@ class Iding:
             raise IdingError(f"iding ({where}) odpověděl chybou {exc.code}: {error_message(raw_error, exc.reason)}") from exc
         except urllib.error.URLError as exc:
             raise IdingError(f"iding není dostupný: {exc.reason}") from exc
+        except (OSError, http.client.HTTPException) as exc:  # timeout or dropped connection while reading the answer
+            raise IdingTimeout("iding neodpověděl včas." + (
+                "" if method == "GET" else " Mohlo to ale proběhnout, zkontroluj to na iding.tw, než to zkusíš znovu."
+            )) from exc
         try:
             return json.loads(raw) if raw else None
         except ValueError as exc:
