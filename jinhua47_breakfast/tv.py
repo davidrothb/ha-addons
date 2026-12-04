@@ -17,7 +17,7 @@ DASHBOARD_PATH = "snidane-tv"  # Home Assistant wants a hyphen in a dashboard's 
 VIEW_PATH = "stav"
 # Bump when the layout below changes: the dashboard is rewritten once on the next start, unless the
 # user removed MARKER from it (then it is theirs and stays as it is).
-LAYOUT_VERSION = 7
+LAYOUT_VERSION = 8
 MARKER = "jinhua47_breakfast_layout"
 MEDIA_PLAYER = "media_player.spotify_david_rothbauer"  # media-control card at the bottom
 WEATHER = "weather.home"  # weather-forecast card at the bottom left
@@ -105,7 +105,12 @@ _CHOSEN_CARD = _E + """
 {% for p in state_attr(e, 'picks') or [] %}
 • **{{ p.name }}**: {{ p.short or p.text }}
 {% else %}
+{% if not state_attr(e, 'skipped') %}
 Zatím nikdo.
+{% endif %}
+{% endfor %}
+{% for name in state_attr(e, 'skipped') or [] %}
+• **{{ name }}**: dneska nic
 {% endfor %}
 """
 

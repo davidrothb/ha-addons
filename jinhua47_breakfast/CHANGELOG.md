@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.0
+
+- Pod „Bez setu“ je **Dneska si nic nedám**: strávník potvrdí, že menu viděl a objednávat nechce.
+  Lišta ho pak ukáže jako „🙅 si dneska nic nedá.“ místo „nevybral“, správce v přehledu vidí
+  „dneska nic“ a TV ho má v „Mají vybráno“, ne v „Ještě nevybrali“ (rozvržení 8). Do košíku ani do
+  Settle Up nejde a „Jako včera“ nepřepíše. Počítá se jako rozhodnutý i pro upozornění správce;
+  když si nikdo nic nedá, upozornění nepřijde. „Začít znovu“ volbu zruší.
+- Nový tip svítí a bliká, dokud na něj člověk neklepne (dřív zhasl po 20 sekundách na obrazovce).
+
 ## 0.22.1
 
 - Jedno tlačítko **Resetovat** nahrazuje „Resetovat objednávku v doplňku“, „Znovu otevřít výběr“ a

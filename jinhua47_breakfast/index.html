@@ -296,7 +296,7 @@
         <h4 class="group-title">⭐ Oblíbené</h4>
         <div id="favorite-sets" class="choices" role="radiogroup" aria-label="Oblíbené sety"></div>
       </div>
-      <div id="no-set-group" hidden>
+      <div id="no-set-group">
         <h4 class="group-title">🍟 Bez setu</h4>
         <div id="no-set" class="choices" role="radiogroup" aria-label="Bez setu"></div>
       </div>
@@ -897,6 +897,8 @@
   // {option index: item index}, quantity}] in menu order, every option of the extra filled in.
   // set is NO_SET for extras only: no drink, temperature, size or "more" then.
   const NO_SET = "none";
+  // set is SKIP for "Dneska si nic nedám": nothing to order, but decided (saved as {skip: true}).
+  const SKIP = "skip";
   const MAX_EXTRA_QUANTITY = 9;
   const emptyOrder = () => ({ set: null, drink: null, temp: null, size: null, extras: [], more: null });
   const order = emptyOrder();
@@ -1147,6 +1149,7 @@
       sub: s.sold_out ? "vyprodáno" : s.contents, disabled: s.sold_out,
     });
     const noSet = order.set === NO_SET;
+    const skip = order.set === SKIP;
     const pickSet = (v) => {
       // Extras ticked without a set stay with the set.
       if (order.set === NO_SET) order.more = order.extras.length ? "yes" : null;
@@ -1172,11 +1175,21 @@
     document.getElementById("favorite-sets-group").hidden = !favorites.length;
     choices(document.getElementById("favorite-sets"), "set", favorites.map(setCard), order.set, pickSet);
     const offeredExtras = (menu.extras || []).filter((e) => !e.sold_out);
-    document.getElementById("no-set-group").hidden = !offeredExtras.length && !noSet;
-    choices(document.getElementById("no-set"), "set", [{
+    choices(document.getElementById("no-set"), "set", [...(offeredExtras.length || noSet ? [{
       value: NO_SET, name: "Jen přílohy a pití", sub: "vejce, hranolky, placky, čaj, káva…",
       price: offeredExtras.length ? "od " + money(Math.min(...offeredExtras.map((e) => e.price))) : "",
-    }], order.set, (v) => { order.set = v; update(); reveal("extras-step"); });
+    }] : []), {
+      value: SKIP, name: "Dneska si nic nedám", sub: "menu jsem viděl, objednávat nechci",
+    }], order.set, (v) => {
+      if (v === SKIP) {
+        // Extras ticked without a set come back if the member changes their mind.
+        if (order.set === NO_SET) order.more = order.extras.length ? "yes" : null;
+        order.set = v; update(); reveal("summary");
+      } else {
+        if (order.set === SKIP) order.more = null;
+        order.set = v; update(); reveal("extras-step");
+      }
+    });
     choices(document.getElementById("sets"), "set", menu.sets.filter((s) => !s.favorite).map(setCard), order.set, pickSet);
 
     document.getElementById("drink-step").hidden = !set;
@@ -1226,27 +1239,28 @@
     }
     if (noSet || (sized && order.more === "yes")) renderExtras(document.getElementById("extras"));
 
-    const done = noSet || (sized && order.more);
+    const done = skip || noSet || (sized && order.more);
     document.getElementById("summary").hidden = !done;
     if (done) {
-      const size = noSet ? null : drink.sizes[order.size];
-      const extras = currentExtras();
+      const size = noSet || skip ? null : drink.sizes[order.size];
+      const extras = skip ? [] : currentExtras();
       const empty = noSet && !extras.length;
       const extrasText = extras.map((e) => e.text).join(", ");
-      document.getElementById("summary-text").textContent = noSet ? extrasText || "Bez setu" : set.label + " + " + drink.label + ", "
+      document.getElementById("summary-text").textContent = skip ? "Dneska si nic nedám" : noSet ? extrasText || "Bez setu" : set.label + " + " + drink.label + ", "
         + (order.temp === "hot" ? "teplé" : "studené") + ", " + (order.size === "large" ? "velké" : "malé")
         + (extrasText ? " + " + extrasText : "");
-      document.getElementById("summary-price").textContent =
+      document.getElementById("summary-price").textContent = skip ? "" :
         money((noSet ? 0 : set.price + drink.extra + (size?.price || 0)) + extrasPrice());
       const saved = savedChoice && choiceKey(savedChoice) === choiceKey(order);
       saveChoiceButton.disabled = saved || browseOnly || empty;
       saveChoiceButton.hidden = locked;
       const summaryHint = document.getElementById("summary-hint");
-      summaryHint.textContent = locked ? "Schváleno správcem, je v košíku na idingu."
+      summaryHint.textContent = locked ? (skip ? "Správce objednávku uzavřel." : "Schváleno správcem, je v košíku na idingu.")
         : browseOnly ? "Potvrdit půjde, až správce otevře objednávání. Výběr ti tu zůstane." : "";
       summaryHint.hidden = !summaryHint.textContent;
       saveChoiceButton.textContent = browseOnly ? "Objednávky ještě nejsou otevřené"
-        : empty ? "Vyber aspoň jednu věc" : saved ? "Vybráno ✓" : savedChoice ? "Uložit změnu" : "Vybrat";
+        : empty ? "Vyber aspoň jednu věc" : saved ? (skip ? "Potvrzeno ✓" : "Vybráno ✓")
+        : savedChoice ? "Uložit změnu" : skip ? "Potvrdit" : "Vybrat";
     }
     document.getElementById("locked-note").hidden = !locked;
     restartButton.hidden = !savedChoice || locked;
@@ -1288,7 +1302,7 @@
     show(choiceStatus, "", "");
     try {
       const { more, ...choice } = order;
-      applyStatus(await post("api/choice", choice));
+      applyStatus(await post("api/choice", order.set === SKIP ? { skip: true } : choice));
       loadOrder();
     } catch (err) {
       show(choiceStatus, "err", err.message);
@@ -1313,19 +1327,17 @@
     }
   });
 
-  // The tip of the day, until it runs out. A new one is animated until it has been on the screen
-  // for TIP_SEEN_MS or is tapped; the browser then remembers it as seen.
+  // The tip of the day, until it runs out. A new one is animated until it is tapped;
+  // the browser then remembers it as seen.
   const TIP_KEY = "jinhua47-tip-seen";
-  const TIP_SEEN_MS = 20000;
   const tipCard = document.getElementById("tip");
-  let tipId = 0, tipSeenId = 0, tipExpiry, tipTimer;
+  let tipId = 0, tipSeenId = 0, tipExpiry;
   try { tipSeenId = Number(localStorage.getItem(TIP_KEY)) || 0; } catch {}
   function showTip(tip) {
     tipId = tip?.text ? tip.id : 0;
     tipCard.hidden = !tipId;
     document.getElementById("tip-text").textContent = tip?.text || "";
     const isNew = tipId !== 0 && tipId !== tipSeenId;
-    if (tipId !== tipTimerId) tipWatch(); // replaced while on the screen: its time starts over
     tipCard.classList.toggle("new", isNew);
     clearTimeout(tipExpiry);
     if (tipId) tipExpiry = setTimeout(() => showTip(null), tip.left * 1000);
@@ -1334,20 +1346,9 @@
     if (!tipId || tipId === tipSeenId) return;
     tipSeenId = tipId;
     try { localStorage.setItem(TIP_KEY, String(tipId)); } catch {}
-    clearTimeout(tipTimer);
     tipCard.classList.remove("new");
   }
   tipCard.addEventListener("click", tipSeen);
-  let tipInView = false;
-  let tipTimerId = 0; // the tip the running timer is for
-  function tipWatch() {
-    clearTimeout(tipTimer);
-    if (!tipInView || document.hidden || !tipId || tipId === tipSeenId) return;
-    const id = tipTimerId = tipId;
-    tipTimer = setTimeout(() => { if (id === tipId) tipSeen(); else tipWatch(); }, TIP_SEEN_MS);
-  }
-  new IntersectionObserver((entries) => { tipInView = entries.at(-1).isIntersecting; tipWatch(); }).observe(tipCard);
-  document.addEventListener("visibilitychange", tipWatch);
 
   // Ticker, own saved choice and the lock, from /api/status or a choice change.
   function applyStatus(data) {
@@ -1372,9 +1373,10 @@
     renderTicker(locked ? [lockEntry, ...data.ticker] : data.ticker);
     showTip(data.tip);
     previousChoice = data.previous || null;
-    const mineChanged = choiceKey(data.mine || {}) !== choiceKey(savedChoice || {});
+    const mine = data.skipped ? { set: SKIP } : data.mine;
+    const mineChanged = choiceKey(mine || {}) !== choiceKey(savedChoice || {});
     const hadSaved = !!savedChoice;
-    savedChoice = data.mine;
+    savedChoice = data.skipped ? { set: SKIP, drink: null, temp: null, size: null, extras: [] } : data.mine;
     // Another device (or the admin's lock) changed things: show the saved state. A saved pick that
     // vanished (the admin cleared all picks, or "Začít znovu" elsewhere) starts over.
     if (menu && (lockChanged || mineChanged) && (locked || savedChoice || hadSaved)) {
@@ -1409,7 +1411,7 @@
     lastOverview = data;
     adminOrder.hidden = false;
     document.getElementById("order-members").replaceChildren(...data.members.map((m) =>
-      overviewRow(m.name, m.choice ? m.choice.text : "nevybráno", !m.choice)));
+      overviewRow(m.name, m.choice ? m.choice.text : m.skipped ? "dneska nic" : "nevybráno", !m.choice)));
     const groups = document.getElementById("order-groups");
     groups.hidden = !data.groups.length;
     groups.replaceChildren(...data.groups.map((g) =>

@@ -112,6 +112,8 @@ TICKER_EMOJI = {
     "chosen": ["👍", "✅", "😋", "👌", "🥳"],
     "pending": ["😠", "👎", "😤", "🙄", "😴"],
 }
+# The ticker entry of a member who wants nothing today.
+SKIPPED_EMOJI, SKIPPED_PHRASE = "🙅", "si dneska nic nedá."
 # iding order_status values (from the site's code)
 ORDER_SENT, ORDER_READY, ORDER_CLOSED, ORDER_CANCELLED = 1, 2, 3, 4
 # Order stages after which the picks may be reopened and ordered again.
@@ -321,6 +323,8 @@ class App:
         self._choices: dict = stored_choices.get("choices", {})
         # {user_id: {"date", "choice"}}: each member's last pick from an earlier day ("Jako včera").
         self.previous: dict = stored_choices.get("previous", {})
+        # Members who said "Dneska si nic nedám" today: decided, but nothing to order (no choice then).
+        self.skipped: list = stored_choices.get("skipped", [])
         self.approved: dict | None = stored_choices.get("approved")
         # {"by", "at"} once an admin started today's ordering; until then members see only a notice.
         self.opened: dict | None = stored_choices.get("opened")
@@ -432,6 +436,7 @@ class App:
                     if self.previous.get(user_id, {}).get("date") != self._choices_date:
                         self.previous[user_id] = {"date": self._choices_date, "choice": choice}
             self._choices_date, self._choices, self.approved, self.admin_notified = today, {}, None, {}
+            self.skipped = []
             self.opened = None
             self.invited = False
             self.order = None
@@ -518,6 +523,7 @@ class App:
                 raise IdingError("Objednávka je schválená. Nejdřív dej „Resetovat“ a „Nechat výběry a otevřít znovu“.")
             count = len(choices)
             choices.clear()
+            self.skipped = []
             self.admin_notified = {}
             self.save_choices()
             return count
@@ -540,6 +546,7 @@ class App:
         state = {
             "date": self._choices_date,
             "choices": self._choices,
+            "skipped": self.skipped,
             "previous": self.previous,
             "approved": self.approved,
             "opened": self.opened,
@@ -570,6 +577,7 @@ class App:
         names = {u["id"]: u["name"] for u in self.users()}
         with self.lock:
             choices = dict(self.choices())
+            skipped = set(self.skipped)
             approved = self.approved
             opened = self.opened
             # The e-invoice carrier and payment ids stay in the add-on.
@@ -580,7 +588,8 @@ class App:
                 continue
             choice = choices.get(user_id)
             info = menu.describe(page_menu, choice) if choice else None
-            members.append({"id": user_id, "name": names[user_id], "choice": info})
+            members.append({"id": user_id, "name": names[user_id], "choice": info,
+                            "skipped": not choice and user_id in skipped})
             if choice:
                 key = (choice["set"], choice["drink"], choice["temp"], choice["size"],
                        tuple((menu.extra_key(e), menu.extra_quantity(e)) for e in menu.extra_entries(choice)))
@@ -1011,6 +1020,7 @@ class App:
                 self.earlier_orders.append(order)
             count = len(self._choices)
             self._choices, self.approved, self.order, self.admin_notified = {}, None, None, {}
+            self.skipped = []
             self.opened = None
             self.save_choices()
         log(f"{by} začal další kolo: objednávka {order.get('id')} (číslo {order.get('order_number') or '–'}) "
@@ -1046,7 +1056,7 @@ class App:
             self.approved = None
             count = len(self._choices)
             if clear:
-                self._choices, self.admin_notified = {}, {}
+                self._choices, self.admin_notified, self.skipped = {}, {}, []
             self.save_choices()
         picks = f" Smazané výběry: {count}." if clear else " Výběry zůstaly."
         if order:
@@ -1248,12 +1258,14 @@ class App:
         with self.lock:
             if self.is_locked():
                 return
-            chosen = set(self.choices())
+            picked = set(self.choices())
+            chosen = picked | set(self.skipped)  # "Dneska si nic nedám" counts as decided
             members = [m for m in self.settings["members"] if m in known]
             for admin in (u for u in users if u["is_admin"]):
                 others = [m for m in members if m != admin["id"]]
                 situation = None
-                if others and all(m in chosen for m in others):
+                # Not when nobody wants anything: there would be nothing to approve.
+                if others and picked and all(m in chosen for m in others):
                     situation = "you" if admin["id"] in members and admin["id"] not in chosen else "all"
                 if situation is None:
                     self.admin_notified.pop(admin["id"], None)
@@ -1286,6 +1298,7 @@ class App:
         names = {u["id"]: u["name"] for u in self.users()}
         with self.lock:
             chosen = set(self.choices())
+            skipped = set(self.skipped)
         # Every member gets both a "chosen" and a "pending" phrase (and emoji) for today, so whoever
         # is in which state, no two people show the same one.
         members = tuple(sorted(self.settings["members"]))
@@ -1300,6 +1313,10 @@ class App:
         for user_id in self.settings["members"]:
             if user_id not in names:
                 continue  # deleted in Home Assistant
+            if user_id not in chosen and user_id in skipped:
+                entries.append({"id": user_id, "name": names[user_id], "chosen": True,
+                                "emoji": SKIPPED_EMOJI, "phrase": SKIPPED_PHRASE})
+                continue
             kind = "chosen" if user_id in chosen else "pending"
             entries.append({
                 "id": user_id,
@@ -1328,17 +1345,18 @@ class App:
             page_menu = None
         with self.lock:
             choices = dict(self.choices())
+            skipped = set(self.skipped)
             approved = dict(self.approved or {})
             opened = self.opened
             order = dict(self.order or {})
             earlier = [dict(o) for o in self.earlier_orders if o.get("stage") in ("paid", "ready")]
         members = [m for m in self.settings["members"] if m in names or not names]
-        picks, pending, groups = [], [], {}
+        picks, pending, nothing, groups = [], [], [], {}
         for user_id in members:
             name = names.get(user_id, user_id)
             choice = choices.get(user_id)
             if not choice:
-                pending.append(name)
+                (nothing if user_id in skipped else pending).append(name)
                 continue
             info = menu.describe(page_menu, choice) if page_menu else {"text": "", "short": ""}
             text = info["text"]
@@ -1358,7 +1376,7 @@ class App:
         steps, cancelled_at = tv.progress_steps(str(self.today()), opened, approved or None, order)
         detail = {
             "idle": "",
-            "choosing": f"Vybráno {len(picks)} z {len(members)}" + (f" · od {opened['at']}" if opened else ""),
+            "choosing": f"Vybráno {len(picks)} z {len(members) - len(nothing)}" + (f" · od {opened['at']}" if opened else ""),
             "approved": "Čeká se na odeslání objednávky",
             # The pickup time is under "K vyzvednutí" in the progress bar.
             "ordered": "",
@@ -1390,6 +1408,7 @@ class App:
                 "chosen_count": len(picks),
                 "picks": picks,
                 "pending": pending,
+                "skipped": nothing,
                 "groups": sorted(groups.values(), key=lambda g: (-g["quantity"], g["text"])),
                 "items": order.get("items") or approved.get("items") or len(picks),
                 "total": order.get("total") or approved.get("our_total") or 0,
@@ -1980,16 +1999,18 @@ class Handler(BaseHTTPRequestHandler):
         if view != "open":  # ordering not started, test mode or not a member: nothing about anyone
             # Browsing before the opening offers the member's own last pick ("Jako včera"), nothing else.
             previous = self.app.previous_choice(user["id"]) if view == "closed" else None
-            return {"view": view, "ticker": [], "mine": None, "previous": previous, "locked": False,
+            return {"view": view, "ticker": [], "mine": None, "skipped": False, "previous": previous, "locked": False,
                     "stage": None, "pickup": ""}
         with self.app.lock:
             mine = self.app.choices().get(user["id"])
+            skipped = not mine and user["id"] in self.app.skipped
             locked = self.app.is_locked()
             order = self.app.order or {}
         return {
             "view": view,
             "ticker": self.app.ticker(),
             "mine": mine,
+            "skipped": skipped,
             "previous": self.app.previous_choice(user["id"]) if self.app.is_member(user["id"]) else None,
             "locked": locked,
             "tip": self.app.tip(),
@@ -1999,7 +2020,8 @@ class Handler(BaseHTTPRequestHandler):
         }
 
     def post_choice(self, user: dict) -> None:
-        """Save the caller's pick for today, or drop it with {"clear": true}, until the admin approves."""
+        """Save the caller's pick for today, drop it with {"clear": true}, or say "nothing today" with
+        {"skip": true}, until the admin approves."""
         app = self.app
         view = app.view(user)
         if not app.is_member(user["id"]):
@@ -2011,7 +2033,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self.read_json()
         body = body if isinstance(body, dict) else {}
         choice = None
-        if not body.get("clear"):
+        skip = body.get("skip") is True
+        if not body.get("clear") and not skip:
             try:
                 choice, error = app.check_choice(body)
             except IdingError as exc:
@@ -2028,8 +2051,13 @@ class Handler(BaseHTTPRequestHandler):
                 app.choices()[user["id"]] = choice
             else:
                 app.choices().pop(user["id"], None)
+            if skip and user["id"] not in app.skipped:
+                app.skipped.append(user["id"])
+            elif not skip and user["id"] in app.skipped:
+                app.skipped.remove(user["id"])
             app.save_choices()
-        log(f"{user['name']}: " + ("výběr uložen." if choice else "výběr smazán (začít znovu)."))
+        log(f"{user['name']}: " + ("výběr uložen." if choice else "dneska nic." if skip
+                                   else "výběr smazán (začít znovu)."))
         self.send_json(200, self.status(user))
         app.notify_admins_if_ready(user["id"])
 

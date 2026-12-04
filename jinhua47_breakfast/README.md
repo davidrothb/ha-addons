@@ -10,7 +10,7 @@ vybere snídani: set, pití, teplotu (studené 冰 / teplé 溫) a velikost (mal
 Pak karta **Něco navíc?**: „Ano“ ukáže rozbalovací skupiny Pití (nápoje a káva z idingu) a Přílohy
 (單點: vejce, hranolky, placky, maso…), jde zaškrtnout víc věcí; „Ne“ nechá jen set.
 U každé jde nastavit počet kusů.
-Místo setu jde zvolit **Jen přílohy a pití**.
+Místo setu jde zvolit **Jen přílohy a pití**. Kdo nechce nic, dá **Dneska si nic nedám**: nebude mezi těmi, kdo ještě nevybrali.
 Menu se načítá z idingu. Nad sety je „Jako včera“ (poslední výběr z dřívějšího dne na jedno klepnutí) a sekce Oblíbené. Výběr se tlačítkem **Vybrat** uloží v doplňku (jen na dnešek) a lišta nahoře
 ukazuje všem, kdo už má vybráno a kdo ne. Dokud správce objednávku neuzavře, jde výběr změnit
 nebo tlačítkem **Začít znovu** smazat.
