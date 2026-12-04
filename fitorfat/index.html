@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FitOrFat</title>
+<style>
+  :root {
+    --bg: #f5f5f4; --card: #ffffff; --text: #1c1917; --muted: #78716c; --line: #e7e5e4;
+    --accent: #0f766e; --accent-text: #ffffff; --ok: #15803d; --err: #b91c1c;
+    --dot: #a8a29e; --grid: #ecebea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111111; --card: #1c1c1c; --text: #f5f5f4; --muted: #a8a29e; --line: #333333;
+      --accent: #2dd4bf; --accent-text: #111111; --ok: #4ade80; --err: #f87171;
+      --dot: #78716c; --grid: #2a2a2a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .topbar { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line); }
+  header { height: 56px; padding: 0 8px 0 16px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  .icon-button {
+    width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--text);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-button:hover { background: var(--bg); }
+  .icon-button svg { width: 24px; height: 24px; fill: currentColor; }
+  /* Tabs under the header (home and settings alike); scroll sideways when there are many. */
+  .tabs { display: flex; gap: 4px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; }
+  .tabs button {
+    flex-shrink: 0; padding: 10px 14px; border: 0; border-bottom: 3px solid transparent; background: none;
+    color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  section { background: var(--card); border-radius: 16px; padding: 20px 16px; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+  .hello { text-align: center; padding: 32px 24px; }
+  .hello h2 { margin: 0; font-size: 28px; }
+  h3 { margin: 0 0 8px; font-size: 18px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .hint:last-child { margin-bottom: 0; }
+  button.primary, a.primary {
+    display: block; width: 100%; padding: 14px; border: 0; border-radius: 12px; cursor: pointer; text-align: center;
+    background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; text-decoration: none;
+  }
+  button.secondary, a.secondary {
+    display: inline-block; padding: 8px 12px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 14px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); text-decoration: none;
+  }
+  button:disabled { opacity: .6; cursor: wait; }
+  .status { min-height: 1.5em; font-size: 14px; }
+  .status:empty { display: none; }
+  .ok { color: var(--ok); }
+  .err { color: var(--err); }
+  .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .form h3 { margin: 0; }
+  .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  select, input:not([type="checkbox"]) {
+    width: 100%; padding: 8px; border-radius: 8px; font: inherit; font-size: 15px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  }
+  .check { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--accent); }
+  .user { padding: 16px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .user:first-child { padding-top: 0; }
+  .user:last-child { border-bottom: 0; padding-bottom: 0; }
+  .user-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .user-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+  .badge { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+  .missing { color: var(--err); font-weight: 400; font-size: 13px; }
+  .add-user { display: flex; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .add-user select { flex: 1; }
+  .save-bar { display: grid; gap: 8px; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 15px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+
+  /* --- weight: filters, tiles, charts, list --- */
+  .filters { display: grid; gap: 10px; }
+  .segmented { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+  .segmented button {
+    flex: 1; padding: 6px 4px; border: 0; border-radius: 7px; background: none; color: var(--muted);
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .segmented button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    font: inherit; font-size: 14px; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); font-weight: 600; }
+  .filter-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .filter-foot select { width: auto; padding: 5px 8px; font-size: 14px; }
+  .legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .key-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+  .key-line { width: 16px; height: 2px; border-radius: 1px; background: var(--accent); }
+  .key-goal { width: 16px; height: 0; border-top: 1px solid var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tile { background: var(--card); border-radius: 16px; padding: 14px 16px; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+  .tile-label { font-size: 13px; color: var(--muted); }
+  .tile-value { font-size: 26px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .tile-value small { font-size: 15px; font-weight: 400; color: var(--muted); }
+  .tile-sub { font-size: 13px; color: var(--muted); }
+  .chart-card { padding: 16px 12px 8px; }
+  .chart-card h3 { margin: 0 4px 4px; font-size: 16px; }
+  .chart-card h3 small { font-weight: 400; color: var(--muted); }
+  .chart { position: relative; touch-action: pan-y; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .tooltip {
+    position: absolute; top: 0; pointer-events: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap;
+    background: var(--text); color: var(--card); font-size: 13px; line-height: 1.4; transform: translateX(-50%);
+  }
+  .tooltip b { font-size: 15px; }
+  .tooltip .row { display: flex; align-items: center; gap: 6px; }
+  .tooltip .key-line { background: var(--accent); }
+  .empty-chart { padding: 24px 4px; text-align: center; color: var(--muted); font-size: 14px; }
+  .measure { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .measure:last-child { border-bottom: 0; }
+  .measure-main { flex: 1; min-width: 0; }
+  .measure-when { font-size: 13px; color: var(--muted); }
+  .measure-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .measure-extra { font-size: 13px; color: var(--muted); }
+  .measure button { flex-shrink: 0; }
+  .fold > summary { cursor: pointer; font-weight: 600; font-size: 18px; list-style: none; display: flex; justify-content: space-between; }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: "▸"; color: var(--muted); }
+  .fold[open] > summary::after { content: "▾"; }
+  .fold[open] > summary { margin-bottom: 12px; }
+  .unassigned { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .unassigned:last-child { border-bottom: 0; padding-bottom: 0; }
+  .unassigned:first-child { padding-top: 0; }
+  .unassigned .actions { display: flex; gap: 8px; }
+  .unassigned .actions select { flex: 1; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <header>
+    <h1 id="title">FitOrFat</h1>
+    <button id="settings-toggle" class="icon-button" hidden aria-label="Nastavení" title="Nastavení">
+      <svg id="icon-settings" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.62l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.72 8.47a.48.48 0 0 0 .12.62l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.62l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.62l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/></svg>
+      <svg id="icon-close" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12Z"/></svg>
+    </button>
+  </header>
+  <nav id="home-tabs" class="tabs" role="tablist" aria-label="Sekce" {{MEMBER_HIDDEN}}>
+    <button role="tab" data-tab="weight">Váha</button>
+    <button role="tab" data-tab="food">Jídelníček</button>
+    <button role="tab" data-tab="activity">Aktivity</button>
+    <button role="tab" data-tab="coach">Trenér</button>
+  </nav>
+  <nav id="settings-tabs" class="tabs" role="tablist" aria-label="Kategorie nastavení" hidden>
+    <button role="tab" data-tab="users">Uživatelé</button>
+    <button role="tab" data-tab="weight">Váha</button>
+    <button role="tab" data-tab="backup">Záloha</button>
+  </nav>
+</div>
+
+<main id="home">
+  <section class="hello" {{NOT_MEMBER_HIDDEN}}>
+    <h2>Ahoj {{NAME}}</h2>
+  </section>
+  <section {{NOT_MEMBER_HIDDEN}}>
+    <h3>Ještě tě tu nemáme</h3>
+    <p class="hint">Požádej správce doplňku, ať tě v nastavení přidá mezi uživatele.</p>
+  </section>
+
+  <div data-panel="weight" class="form" hidden>
+    <div id="weight-error" class="status err" role="status"></div>
+    <section id="weight-empty" hidden>
+      <h3>Zatím žádné vážení</h3>
+      <p class="hint">Stoupni si na váhu, vážení se tu objeví samo. Nebo ho zadej ručně níže.</p>
+    </section>
+    <div id="weight-content" class="form" hidden>
+      <section class="filters" aria-label="Filtry">
+        <div class="segmented" id="range" role="group" aria-label="Období">
+          <button data-range="30">Měsíc</button>
+          <button data-range="91">3 měs.</button>
+          <button data-range="182">Půlrok</button>
+          <button data-range="365">Rok</button>
+          <button data-range="all">Vše</button>
+        </div>
+        <div class="chips" id="metric-chips" role="group" aria-label="Co grafovat"></div>
+        <div class="filter-foot">
+          <label class="field" style="display:flex;align-items:center;gap:8px">Trend
+            <select id="trend">
+              <option value="7">týdenní</option>
+              <option value="30">měsíční (dlouhodobý)</option>
+              <option value="0">vypnutý</option>
+            </select>
+          </label>
+          <div class="legend" aria-hidden="true">
+            <span><i class="key-dot"></i>měření</span>
+            <span id="legend-trend"><i class="key-line"></i>trend</span>
+            <span id="legend-goal" hidden><i class="key-goal"></i>cíl</span>
+          </div>
+        </div>
+      </section>
+      <div class="tiles" id="tiles"></div>
+      <div id="charts" class="form"></div>
+      <section>
+        <h3>Měření</h3>
+        <p class="hint" id="list-hint"></p>
+        <div id="measure-list"></div>
+        <button id="list-more" class="secondary" hidden>Zobrazit další</button>
+      </section>
+    </div>
+    <section>
+      <details class="fold" id="manual">
+        <summary>Přidat vážení ručně</summary>
+        <div class="form">
+          <label class="field">Kdy
+            <input id="m-when" type="datetime-local">
+          </label>
+          <div class="row2">
+            <label class="field">Váha (kg)
+              <input id="m-weight" type="number" step="0.1" min="20" max="300" inputmode="decimal">
+            </label>
+            <label class="field">Tělesný tuk (%) – nepovinné
+              <input id="m-fat" type="number" step="0.1" min="2" max="75" inputmode="decimal">
+            </label>
+          </div>
+          <label class="field">Poznámka – nepovinné
+            <input id="m-note" type="text" maxlength="200">
+          </label>
+          <button id="m-save" class="primary">Uložit vážení</button>
+          <div id="m-status" class="status" role="status"></div>
+        </div>
+      </details>
+    </section>
+    <section class="form">
+      <h3>Moje data</h3>
+      <p class="hint">Všechna tvoje data jako ZIP s CSV soubory (otevřeš v Excelu nebo Numbers).</p>
+      <a id="my-export" class="secondary" download>Stáhnout moje data</a>
+    </section>
+  </div>
+
+  <section data-panel="food" hidden>
+    <h3>Jídelníček</h3>
+    <p class="hint">Tady bude zapisování jídla a kalorické tabulky, včetně rozpoznání jídla z fotky.</p>
+  </section>
+  <section data-panel="activity" hidden>
+    <h3>Aktivity</h3>
+    <p class="hint">Tady budou aktivity ze Stravy a kolik kalorií stály.</p>
+  </section>
+  <section data-panel="coach" hidden>
+    <h3>Trenér</h3>
+    <p class="hint">Tady bude trenér, který z tvých dat poradí, jak dál.</p>
+  </section>
+</main>
+
+<main id="settings" hidden>
+  <div id="settings-status" class="status err" role="status"></div>
+
+  <div data-panel="users" class="form" hidden>
+    <section>
+      <h3>Uživatelé</h3>
+      <p class="hint">Kdo FitOrFat používá. Každý vidí jen svůj přehled. Osoba v HA určuje, čí vážení z váhy
+        S400 jsou jeho; automaticky je to osoba propojená s jeho účtem HA. Výška, datum narození a pohlaví
+        poslouží k výpočtu bazálního metabolismu, když ho váha nepošle.
+        Přidání a odebrání platí po uložení; odebráním se smaže profil, data zůstanou.</p>
+      <div id="users"></div>
+      <div class="add-user">
+        <select id="candidates" aria-label="Uživatel Home Assistantu k přidání"></select>
+        <button id="add-user" class="secondary">Přidat</button>
+      </div>
+    </section>
+  </div>
+
+  <div data-panel="weight" class="form" hidden>
+    <section class="form">
+      <h3>Váha S400</h3>
+      <dl id="listener-info"></dl>
+      <p class="hint">Vážení přicházejí z integrace Xiaomi S400. Uživateli patří, když je pro jeho osobu v HA,
+        nebo když je od jeho osoby na váze. Po každém připojení doplněk dočte z historie HA vážení, která
+        přišla, když neběžel.</p>
+    </section>
+    <section>
+      <h3>Osoba na váze</h3>
+      <p class="hint">Podle ní se čte historie. Automaticky ta, jejíž jméno odpovídá osobě v HA nebo jménu
+        uživatele (nebo z níž už přišlo vážení pro jeho osobu).</p>
+      <div id="scale-users"></div>
+    </section>
+    <section>
+      <h3>Nepřiřazená vážení</h3>
+      <p class="hint">Vážení, která váha nepoznala (nebo jejichž osoba není mezi uživateli).</p>
+      <div id="unassigned"></div>
+    </section>
+    <section class="form">
+      <h3>Historie</h3>
+      <p class="hint"><b>Doplnit z historie</b> přečte historii senzorů HA (obvykle posledních 10 dní).
+        <b>Starší vážení ze statistik</b> projde dlouhodobé hodinové statistiky HA a přidá vážení starší
+        než první uložené, i z doby před instalací doplňku. Ze statistik je jen čas na hodinu a dvě
+        vážení po sobě se stejnou váhou splynou v jedno.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="backfill" class="secondary">Doplnit z historie</button>
+        <button id="backfill-stats" class="secondary">Starší vážení ze statistik</button>
+      </div>
+      <div id="backfill-status" class="status" role="status"></div>
+    </section>
+  </div>
+
+  <div class="save-bar" id="save-bar" hidden>
+    <button id="save" class="primary">Uložit</button>
+    <div id="save-status" class="status" role="status"></div>
+  </div>
+
+  <section data-panel="users" hidden>
+    <h3>Správci</h3>
+    <p class="hint" id="admins-hint"></p>
+    <p class="hint">Správci se mění v Nastavení → Doplňky → FitOrFat → Konfigurace.</p>
+  </section>
+
+  <div data-panel="backup" class="form" hidden>
+    <section class="form">
+      <h3>Databáze</h3>
+      <dl id="db-info"></dl>
+    </section>
+    <section class="form">
+      <h3>Stáhnout zálohu</h3>
+      <p class="hint">ZIP se všemi daty všech uživatelů (jedno CSV na tabulku) a nastavením. Hodí se pro
+        přenos na jiný Home Assistant nebo do tabulky. Data jsou navíc v každé záloze Home Assistantu.</p>
+      <a id="export-all" class="primary" download>Stáhnout zálohu (ZIP)</a>
+    </section>
+    <section class="form">
+      <h3>Nahrát zálohu</h3>
+      <p class="hint">Data ze zálohy se přidají k současným. Záznamy, které už tu jsou (stejný uživatel
+        a čas), se přeskočí, nic se nepřepíše ani nesmaže.</p>
+      <input id="import-file" type="file" accept=".zip,application/zip">
+      <div id="import-preview" class="form" hidden>
+        <p class="hint" id="import-summary"></p>
+        <div>
+          <h3 style="font-size:16px">Komu data patří</h3>
+          <p class="hint">Na jiném Home Assistantu mají uživatelé jiná ID, proto u každého uživatele ze zálohy
+            vyber, komu tady jeho data patří. Kdo dostane data, přibude mezi uživatele FitOrFat.</p>
+          <div id="import-users"></div>
+        </div>
+        <label class="check">
+          <input id="import-profiles" type="checkbox" checked>
+          Převzít i profily (výška, datum narození, cílová váha…) těm, kdo tu profil ještě nemají
+        </label>
+      </div>
+      <button id="import" class="primary" disabled>Importovat</button>
+      <div id="import-status" class="status" role="status"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+  // Relative URLs keep the Ingress prefix; the query keeps ?as= in dev mode.
+  const api = (path, options) => fetch(path + location.search, options).then(async (response) => {
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "Chyba " + response.status);
+    return body;
+  });
+  const post = (path, body) => api(path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+  const TABLE_NAMES = { weighins: "Vážení", unassigned_weighins: "Nepřiřazená vážení" };
+  const MINUS = "−";
+  const fmt = (n, digits = 1) => Number(n).toLocaleString("cs", { minimumFractionDigits: 0, maximumFractionDigits: digits }).replace("-", MINUS);
+  const signed = (n, digits = 1) => (n > 0 ? "+" : "") + fmt(n, digits);
+  const DAY = 86400000;
+  const dateTime = (d) => d.toLocaleString("cs", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const dateShort = (d) => d.toLocaleDateString("cs", { day: "numeric", month: "numeric", year: "numeric" });
+
+  function show(node, kind, text) {
+    node.className = "status " + kind;
+    node.textContent = text;
+  }
+
+  // --- views: #<tab> on the home page, #settings/<tab> in settings (back button works) ---
+  const toggle = $("settings-toggle");
+  const tabsOf = (nav) => [...nav.querySelectorAll("[data-tab]")].map((b) => b.dataset.tab);
+  const HOME_TABS = tabsOf($("home-tabs"));
+  const SETTINGS_TABS = tabsOf($("settings-tabs"));
+  const IS_MEMBER = !$("home-tabs").hidden;
+  let settingsLoaded = false;
+  let homeTab = null;
+
+  function render() {
+    const [first, second] = location.hash.slice(1).split("/");
+    const inSettings = first === "settings" && !toggle.hidden;
+    const tab = inSettings ? (SETTINGS_TABS.includes(second) ? second : SETTINGS_TABS[0])
+      : (HOME_TABS.includes(first) ? first : HOME_TABS[0]);
+    $("home").hidden = inSettings;
+    $("settings").hidden = !inSettings;
+    $("home-tabs").hidden = inSettings || !IS_MEMBER;
+    $("settings-tabs").hidden = !inSettings;
+    // SVG elements have no .hidden property: toggle the attribute
+    $("icon-settings").toggleAttribute("hidden", inSettings);
+    $("icon-close").toggleAttribute("hidden", !inSettings);
+    $("title").textContent = inSettings ? "Nastavení" : "FitOrFat";
+    toggle.setAttribute("aria-label", inSettings ? "Zavřít nastavení" : "Nastavení");
+    toggle.title = toggle.getAttribute("aria-label");
+    const view = inSettings ? $("settings") : $("home");
+    const nav = inSettings ? $("settings-tabs") : $("home-tabs");
+    for (const button of nav.querySelectorAll("[data-tab]")) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+    for (const panel of view.querySelectorAll("[data-panel]")) panel.hidden = !IS_MEMBER && !inSettings || panel.dataset.panel !== tab;
+    $("save-bar").hidden = !inSettings || !["users", "weight"].includes(tab);
+    if (inSettings && !settingsLoaded) {
+      settingsLoaded = true;
+      loadSettings().catch((err) => {
+        settingsLoaded = false;
+        show($("settings-status"), "err", err.message);
+      });
+    }
+    if (!inSettings) {
+      homeTab = tab;
+      if (tab === "weight" && IS_MEMBER) drawWeight(); // widths may have changed while hidden
+    }
+  }
+
+  toggle.addEventListener("click", () => {
+    if (location.hash.startsWith("#settings")) history.back();
+    else location.hash = "settings";
+  });
+  // replace: switching tabs is not a step the back button should undo one by one
+  for (const button of $("home-tabs").querySelectorAll("[data-tab]")) {
+    button.addEventListener("click", () => location.replace("#" + button.dataset.tab));
+  }
+  for (const button of $("settings-tabs").querySelectorAll("[data-tab]")) {
+    button.addEventListener("click", () => location.replace("#settings/" + button.dataset.tab));
+  }
+  window.addEventListener("hashchange", render);
+
+  // --- weight: data, trend, filters -------------------------------------------
+  const METRICS = [
+    { key: "weight_kg", label: "Váha", unit: "kg", digits: 1 },
+    { key: "fat_percent", label: "Tělesný tuk", unit: "%", digits: 1 },
+    { key: "fat_mass_kg", label: "Tuk", unit: "kg", digits: 1 },
+    { key: "muscle_mass_kg", label: "Svaly", unit: "kg", digits: 1 },
+    { key: "water_percent", label: "Voda", unit: "%", digits: 1 },
+    { key: "protein_percent", label: "Bílkoviny", unit: "%", digits: 1 },
+    { key: "bone_mass_kg", label: "Kosti", unit: "kg", digits: 2 },
+    { key: "visceral_fat", label: "Viscerální tuk", unit: "", digits: 1 },
+    { key: "bmi", label: "BMI", unit: "", digits: 1 },
+    { key: "bmr_kcal", label: "Bazální metabolismus", unit: "kcal", digits: 0 },
+    { key: "metabolic_age", label: "Metabolický věk", unit: "let", digits: 0 },
+    { key: "heart_rate", label: "Tep", unit: "bpm", digits: 0 },
+    { key: "body_score", label: "Skóre těla", unit: "", digits: 0 },
+  ];
+  const SOURCE_NAMES = { s400: "váha", s400_history: "váha (z historie)", ha_statistics: "statistiky HA", manual: "ručně", import: "import" };
+  const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem("fitorfat." + key)) ?? fallback; } catch { return fallback; } };
+  const keep = (key, value) => { try { localStorage.setItem("fitorfat." + key, JSON.stringify(value)); } catch { /* private mode */ } };
+  const state = {
+    data: null,
+    range: stored("range", "91"),
+    metrics: stored("metrics", ["weight_kg", "fat_percent"]),
+    trend: stored("trend", "7"),
+    listShown: 20,
+  };
+
+  /** Time-aware exponential moving average: each point pulls the trend by 1 - e^(-days/tau). */
+  function trendOf(points, tau) {
+    let value = null, at = null;
+    return points.map((p) => {
+      if (value === null) value = p.v;
+      else value += (1 - Math.exp(-(p.t - at) / (tau * DAY))) * (p.v - value);
+      at = p.t;
+      return { t: p.t, v: value };
+    });
+  }
+
+  /** The trend's value at a moment: the last trend point at or before it. */
+  function trendAt(trend, t) {
+    let found = null;
+    for (const p of trend) { if (p.t <= t) found = p; else break; }
+    return found;
+  }
+
+  function seriesOf(key) {
+    return state.data.weighins.filter((w) => w[key] != null).map((w) => ({ t: Date.parse(w.measured_at), v: w[key], w }));
+  }
+
+  function rangeStart() {
+    if (state.range === "all") {
+      const first = state.data.weighins[0];
+      return first ? Date.parse(first.measured_at) : Date.now() - 30 * DAY;
+    }
+    return Date.now() - Number(state.range) * DAY;
+  }
+
+  function setupFilters() {
+    for (const button of $("range").querySelectorAll("button")) {
+      button.addEventListener("click", () => {
+        state.range = button.dataset.range;
+        keep("range", state.range);
+        state.listShown = 20;
+        drawWeight();
+      });
+    }
+    $("trend").value = state.trend;
+    $("trend").addEventListener("change", () => {
+      state.trend = $("trend").value;
+      keep("trend", state.trend);
+      drawWeight();
+    });
+    $("list-more").addEventListener("click", () => {
+      state.listShown += 50;
+      drawList();
+    });
+  }
+
+  function drawChips() {
+    const available = METRICS.filter((m) => state.data.weighins.some((w) => w[m.key] != null));
+    $("metric-chips").replaceChildren(...available.map((m) => {
+      const chip = el("button", { className: "chip", textContent: m.label });
+      chip.setAttribute("aria-pressed", String(state.metrics.includes(m.key)));
+      chip.addEventListener("click", () => {
+        state.metrics = state.metrics.includes(m.key) ? state.metrics.filter((k) => k !== m.key)
+          : METRICS.map((x) => x.key).filter((k) => k === m.key || state.metrics.includes(k));
+        keep("metrics", state.metrics);
+        drawWeight();
+      });
+      return chip;
+    }));
+  }
+
+  // --- weight: tiles ---------------------------------------------------------------
+  function tile(label, value, unit, sub) {
+    const v = el("div", { className: "tile-value" }, value);
+    if (unit) v.append(el("small", { textContent: " " + unit }));
+    return el("div", { className: "tile" }, el("div", { className: "tile-label", textContent: label }), v,
+      el("div", { className: "tile-sub", textContent: sub || "" }));
+  }
+
+  function drawTiles() {
+    const points = seriesOf("weight_kg");
+    if (!points.length) { $("tiles").replaceChildren(); return; }
+    const tau = Number(state.trend) || 7;
+    const trend = trendOf(points, tau);
+    const last = points[points.length - 1];
+    const now = trend[trend.length - 1];
+    const startT = rangeStart();
+    const atStart = trendAt(trend, startT) || trend.find((p) => p.t >= startT);
+    const monthAgo = trendAt(trend, now.t - 28 * DAY);
+    const perWeek = monthAgo && now.t - monthAgo.t > 7 * DAY ? (now.v - monthAgo.v) / ((now.t - monthAgo.t) / (7 * DAY)) : null;
+    const tiles = [
+      tile("Trend", fmt(now.v), "kg", "poslední vážení " + fmt(last.v) + " kg, " + dateShort(new Date(last.t))),
+      tile("Za období", atStart ? signed(now.v - atStart.v) : "–", "kg", "změna trendu za zvolené období"),
+      tile("Tempo", perWeek == null ? "–" : signed(perWeek, 2), "kg/týden", "podle trendu za posledních 4 týdny"),
+    ];
+    const goal = state.data.goal_weight_kg;
+    if (goal) {
+      const left = now.v - goal;
+      let sub = "cíl " + fmt(goal) + " kg";
+      if (Math.abs(left) < 0.1) sub = "cíle je dosaženo";
+      else if (perWeek && Math.sign(perWeek) === -Math.sign(left) && Math.abs(perWeek) >= 0.02) {
+        const eta = new Date(Date.now() + Math.abs(left / perWeek) * 7 * DAY);
+        sub += ", tímhle tempem " + eta.toLocaleDateString("cs", { month: "long", year: "numeric" });
+      }
+      tiles.push(tile("Do cíle", fmt(Math.abs(left)), "kg", sub));
+    } else {
+      tiles.push(tile("Měření", String(points.filter((p) => p.t >= startT).length), "", "za zvolené období"));
+    }
+    $("tiles").replaceChildren(...tiles);
+  }
+
+  // --- weight: charts (one per measure, one axis each) -------------------------------
+  const SVG = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs = {}) => {
+    const node = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+
+  function niceTicks(min, max, count = 4) {
+    const span = max - min || 1;
+    const raw = span / count;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => s >= raw) || 10 * mag;
+    const ticks = [];
+    for (let v = Math.floor(min / step) * step; v <= max + step / 2; v += step) ticks.push(+v.toFixed(6));
+    return ticks;
+  }
+
+  function timeTicks(start, end) {
+    const days = (end - start) / DAY;
+    const ticks = [];
+    if (days <= 45) {
+      const d = new Date(start); d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + ((8 - d.getDay()) % 7)); // next Monday
+      const step = days <= 16 ? 2 : 7;
+      for (; d <= end; d.setDate(d.getDate() + step)) ticks.push({ t: d.getTime(), label: d.getDate() + ". " + (d.getMonth() + 1) + "." });
+      return ticks;
+    }
+    const months = days / 30;
+    const step = [1, 2, 3, 6, 12, 24].find((s) => months / s <= 6) || 24;
+    const d = new Date(start); d.setDate(1); d.setHours(0, 0, 0, 0);
+    d.setMonth(d.getMonth() + 1);
+    while (d.getMonth() % step !== 0 && step <= 12) d.setMonth(d.getMonth() + 1);
+    for (; d <= end; d.setMonth(d.getMonth() + step)) {
+      const label = step >= 12 || d.getMonth() === 0
+        ? String(d.getFullYear())
+        : d.toLocaleDateString("cs", { month: "short" });
+      ticks.push({ t: d.getTime(), label });
+    }
+    return ticks;
+  }
+
+  function drawChart(metric, startT, endT) {
+    const all = seriesOf(metric.key);
+    const tau = Number(state.trend);
+    const trend = tau ? trendOf(all, tau) : [];
+    const points = all.filter((p) => p.t >= startT);
+    const trendIn = trend.filter((p) => p.t >= startT);
+    const before = trendAt(trend, startT); // the trend enters the chart from its left edge
+    const card = el("section", { className: "chart-card" });
+    const title = el("h3", { textContent: metric.label });
+    if (metric.unit) title.append(el("small", { textContent: " (" + metric.unit + ")" }));
+    card.append(title);
+    if (!points.length) {
+      card.append(el("div", { className: "empty-chart", textContent: "Za tohle období žádné měření." }));
+      return card;
+    }
+    const wrap = el("div", { className: "chart" });
+    card.append(wrap);
+    const width = Math.max(280, $("charts").clientWidth - 24);
+    const height = 180, left = 40, right = 10, top = 10, bottom = 22;
+    const goal = metric.key === "weight_kg" ? state.data.goal_weight_kg : null;
+    const values = [...points.map((p) => p.v), ...trendIn.map((p) => p.v)];
+    let min = Math.min(...values), max = Math.max(...values);
+    const showGoal = goal && goal >= min - 5 && goal <= max + 5;
+    if (showGoal) { min = Math.min(min, goal); max = Math.max(max, goal); }
+    const pad = Math.max((max - min) * 0.1, metric.digits ? 0.3 : 1);
+    const yTicks = niceTicks(min - pad, max + pad);
+    const y0 = yTicks[0], y1 = yTicks[yTicks.length - 1];
+    const x = (t) => left + ((t - startT) / (endT - startT || 1)) * (width - left - right);
+    const y = (v) => top + (1 - (v - y0) / (y1 - y0 || 1)) * (height - top - bottom);
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "img", tabindex: "0",
+      "aria-label": metric.label + ": " + points.length + " měření, poslední " + fmt(points[points.length - 1].v, metric.digits) + " " + metric.unit });
+    for (const v of yTicks) {
+      svg.append(svgEl("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }));
+      const label = svgEl("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end" });
+      label.textContent = fmt(v, 2);
+      svg.append(label);
+    }
+    for (const tick of timeTicks(startT, endT)) {
+      const label = svgEl("text", { x: x(tick.t), y: height - 4, "text-anchor": "middle" });
+      label.textContent = tick.label;
+      svg.append(label);
+    }
+    if (showGoal) {
+      svg.append(svgEl("line", { x1: left, x2: width - right, y1: y(goal), y2: y(goal), stroke: "var(--muted)", "stroke-width": 1 }));
+      const label = svgEl("text", { x: width - right, y: y(goal) - 4, "text-anchor": "end" });
+      label.textContent = "cíl " + fmt(goal);
+      svg.append(label);
+    }
+    const dotRadius = points.length > 120 ? 2.5 : 4;
+    for (const p of points) {
+      svg.append(svgEl("circle", { cx: x(p.t), cy: y(p.v), r: dotRadius, fill: "var(--dot)", stroke: "var(--card)", "stroke-width": points.length > 120 ? 1 : 2 }));
+    }
+    if (trendIn.length) {
+      const line = (before && before.t < startT ? [{ t: startT, v: before.v }] : []).concat(trendIn);
+      svg.append(svgEl("path", {
+        d: line.map((p, i) => (i ? "L" : "M") + x(p.t).toFixed(1) + " " + y(p.v).toFixed(1)).join(" "),
+        fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round",
+      }));
+    }
+    // Hover layer: a hairline snaps to the nearest measurement; the tooltip has its value and the trend.
+    const hair = svgEl("line", { y1: top, y2: height - bottom, stroke: "var(--muted)", "stroke-width": 1, visibility: "hidden" });
+    const focus = svgEl("circle", { r: 5, fill: "var(--text)", stroke: "var(--card)", "stroke-width": 2, visibility: "hidden" });
+    svg.append(hair, focus);
+    const tip = el("div", { className: "tooltip", hidden: true });
+    wrap.append(svg, tip);
+    let index = points.length - 1;
+
+    function highlight(i) {
+      index = Math.max(0, Math.min(points.length - 1, i));
+      const p = points[index];
+      const px = x(p.t);
+      for (const [k, v] of [["x1", px], ["x2", px]]) hair.setAttribute(k, v);
+      focus.setAttribute("cx", px); focus.setAttribute("cy", y(p.v));
+      hair.setAttribute("visibility", "visible"); focus.setAttribute("visibility", "visible");
+      const t = trendAt(trend, p.t);
+      const unit = metric.unit ? " " + metric.unit : "";
+      const rows = [el("div", {}, el("b", { textContent: fmt(p.v, metric.digits) + unit }), " měření")];
+      if (t) rows.push(el("div", { className: "row" }, el("i", { className: "key-line" }), fmt(t.v, metric.digits) + unit + " trend"));
+      rows.push(el("div", { textContent: dateTime(new Date(p.t)) }));
+      tip.replaceChildren(...rows);
+      tip.hidden = false;
+      const scale = svg.getBoundingClientRect().width / width;
+      const half = tip.offsetWidth / 2;
+      tip.style.left = Math.min(Math.max(px * scale, half), wrap.clientWidth - half) + "px";
+      tip.style.top = Math.max(0, y(p.v) * scale - tip.offsetHeight - 14) + "px";
+    }
+    function hide() {
+      tip.hidden = true;
+      hair.setAttribute("visibility", "hidden"); focus.setAttribute("visibility", "hidden");
+    }
+    svg.addEventListener("pointermove", (event) => {
+      const box = svg.getBoundingClientRect();
+      const tx = ((event.clientX - box.left) / box.width) * width;
+      let best = 0;
+      for (let i = 1; i < points.length; i++) if (Math.abs(x(points[i].t) - tx) < Math.abs(x(points[best].t) - tx)) best = i;
+      highlight(best);
+    });
+    svg.addEventListener("pointerleave", hide);
+    svg.addEventListener("focus", () => highlight(index));
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") { highlight(index - 1); event.preventDefault(); }
+      if (event.key === "ArrowRight") { highlight(index + 1); event.preventDefault(); }
+    });
+    return card;
+  }
+
+  function drawCharts() {
+    const startT = rangeStart(), endT = Date.now();
+    const chosen = METRICS.filter((m) => state.metrics.includes(m.key) && state.data.weighins.some((w) => w[m.key] != null));
+    $("charts").replaceChildren(...chosen.map((m) => drawChart(m, startT, endT)));
+    if (!chosen.length) $("charts").append(el("section", { className: "empty-chart", textContent: "Vyber nahoře, co grafovat." }));
+    $("legend-trend").hidden = state.trend === "0";
+    $("legend-goal").hidden = !(state.data.goal_weight_kg && chosen.some((m) => m.key === "weight_kg"));
+  }
+
+  // --- weight: list of measurements --------------------------------------------------
+  function drawList() {
+    const startT = rangeStart();
+    const rows = state.data.weighins.filter((w) => Date.parse(w.measured_at) >= startT).reverse();
+    $("list-hint").textContent = rows.length ? "Za zvolené období: " + rows.length + ", nejnovější nahoře." : "Za zvolené období žádné měření.";
+    $("measure-list").replaceChildren(...rows.slice(0, state.listShown).map((w) => {
+      const extras = [];
+      for (const key of ["fat_percent", "muscle_mass_kg", "water_percent"]) {
+        const m = METRICS.find((x) => x.key === key);
+        if (w[key] != null) extras.push(m.label.toLowerCase() + " " + fmt(w[key], m.digits) + " " + m.unit);
+      }
+      extras.push(SOURCE_NAMES[w.source] || w.source);
+      if (w.note) extras.push(w.note);
+      const remove = el("button", { className: "secondary", textContent: "Smazat" });
+      remove.addEventListener("click", async () => {
+        if (!confirm("Smazat vážení " + fmt(w.weight_kg) + " kg z " + dateTime(new Date(w.measured_at)) + "?")) return;
+        remove.disabled = true;
+        try {
+          await post("api/weight/delete", { id: w.id });
+          await loadWeight();
+        } catch (err) {
+          remove.disabled = false;
+          show($("weight-error"), "err", err.message);
+        }
+      });
+      return el("div", { className: "measure" },
+        el("div", { className: "measure-main" },
+          el("div", { className: "measure-when", textContent: dateTime(new Date(w.measured_at)) }),
+          el("div", { className: "measure-value", textContent: fmt(w.weight_kg) + " kg" }),
+          el("div", { className: "measure-extra", textContent: extras.join(" · ") })),
+        remove);
+    }));
+    $("list-more").hidden = rows.length <= state.listShown;
+  }
+
+  function drawWeight() {
+    if (!state.data || homeTab !== "weight" || !$("settings").hidden) return;
+    const has = state.data.weighins.length > 0;
+    $("weight-empty").hidden = has;
+    $("weight-content").hidden = !has;
+    if (!has) return;
+    for (const button of $("range").querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.range === state.range));
+    drawChips();
+    drawTiles();
+    drawCharts();
+    drawList();
+  }
+
+  async function loadWeight() {
+    try {
+      state.data = await api("api/weight");
+      show($("weight-error"), "err", "");
+      drawWeight();
+    } catch (err) {
+      show($("weight-error"), "err", err.message);
+    }
+  }
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(drawWeight, 150);
+  });
+
+  // --- weight: manual entry --------------------------------------------------------------
+  function localNow() {
+    const d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  }
+  $("manual").addEventListener("toggle", () => {
+    if ($("manual").open && !$("m-when").value) $("m-when").value = localNow();
+  });
+  $("m-save").addEventListener("click", async () => {
+    const button = $("m-save");
+    const when = $("m-when").value;
+    if (!when || !$("m-weight").value) {
+      show($("m-status"), "err", "Vyplň čas a váhu.");
+      return;
+    }
+    button.disabled = true;
+    try {
+      await post("api/weight", {
+        measured_at: new Date(when).toISOString(),
+        weight_kg: $("m-weight").value,
+        fat_percent: $("m-fat").value,
+        note: $("m-note").value,
+      });
+      show($("m-status"), "ok", "Uloženo.");
+      for (const id of ["m-weight", "m-fat", "m-note"]) $(id).value = "";
+      $("m-when").value = localNow();
+      await loadWeight();
+    } catch (err) {
+      show($("m-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("my-export").href = "api/export" + location.search;
+
+  // --- settings: users ---------------------------------------------------------------
+  let persons = [];
+
+  function field(label, input) {
+    return el("label", { className: "field" }, label, input);
+  }
+
+  function input(type, value, attrs = {}) {
+    return Object.assign(document.createElement("input"), { type, value: value ?? "" }, attrs);
+  }
+
+  function userRow(user) {
+    const profile = user.profile || {};
+    const row = el("div", { className: "user" });
+    row.dataset.user = user.id;
+    const name = el("div", { className: "user-name", textContent: user.name });
+    if (user.is_admin) name.append(el("span", { className: "badge", textContent: "správce" }));
+    if (user.missing) name.append(el("div", { className: "missing", textContent: "Uživatel už v Home Assistantu není." }));
+    const remove = el("button", { className: "secondary", textContent: "Odebrat" });
+    remove.addEventListener("click", () => {
+      row.remove();
+      if (!user.missing) addCandidate({ id: user.id, name: user.name });
+    });
+
+    const person = document.createElement("select");
+    person.dataset.key = "person";
+    const linked = persons.find((p) => p.user_id === user.id);
+    person.append(new Option(linked ? "Automaticky: " + linked.name + " (" + linked.entity_id + ")"
+      : "Automaticky (s účtem není propojená žádná osoba)", ""));
+    for (const p of persons) person.append(new Option(p.name + " (" + p.entity_id + ")", p.entity_id));
+    if (profile.person && !persons.some((p) => p.entity_id === profile.person)) {
+      person.append(new Option(profile.person + " (v HA není)", profile.person));
+    }
+    person.value = profile.person || "";
+
+    const sex = document.createElement("select");
+    sex.dataset.key = "sex";
+    sex.append(new Option("—", ""), new Option("Muž", "male"), new Option("Žena", "female"));
+    sex.value = profile.sex || "";
+    const birth = input("date", profile.birth_date, { max: new Date().toISOString().slice(0, 10) });
+    birth.dataset.key = "birth_date";
+    const height = input("number", profile.height_cm, { min: 100, max: 250, step: 1, inputMode: "numeric" });
+    height.dataset.key = "height_cm";
+    const goal = input("number", profile.goal_weight_kg, { min: 30, max: 300, step: 0.1, inputMode: "decimal" });
+    goal.dataset.key = "goal_weight_kg";
+
+    row.append(el("div", { className: "user-head" }, name, remove), field("Osoba v HA (vážení z váhy)", person),
+      el("div", { className: "row2" }, field("Pohlaví", sex), field("Datum narození", birth)),
+      el("div", { className: "row2" }, field("Výška (cm)", height), field("Cílová váha (kg)", goal)));
+    if (user.counts) row.append(el("p", { className: "hint", textContent: "Vážení v databázi: " + (user.counts.weighins || 0) }));
+    return row;
+  }
+
+  const candidates = $("candidates");
+  const addButton = $("add-user");
+
+  function refreshCandidates() {
+    if (!candidates.options.length) candidates.append(new Option("Všichni uživatelé jsou přidaní", ""));
+    candidates.disabled = addButton.disabled = !candidates.options[0].value;
+  }
+
+  function addCandidate(user) {
+    if (candidates.disabled) candidates.replaceChildren();
+    const option = new Option(user.name, user.id);
+    const after = [...candidates.options].find((o) => o.text.localeCompare(user.name, "cs") > 0);
+    candidates.add(option, after || null);
+    refreshCandidates();
+  }
+
+  addButton.addEventListener("click", () => {
+    const option = candidates.selectedOptions[0];
+    if (!option || !option.value) return;
+    $("users").append(userRow({ id: option.value, name: option.text }));
+    option.remove();
+    refreshCandidates();
+  });
+
+  $("save").addEventListener("click", async () => {
+    const button = $("save");
+    button.disabled = true;
+    const users = {};
+    for (const row of document.querySelectorAll("#users .user")) {
+      users[row.dataset.user] = Object.fromEntries([...row.querySelectorAll("[data-key]")].map((n) => [n.dataset.key, n.value]));
+    }
+    for (const select of document.querySelectorAll("#scale-users select")) {
+      if (users[select.dataset.user]) users[select.dataset.user].scale_person = select.value;
+    }
+    try {
+      await post("api/admin/settings", { users });
+      show($("save-status"), "ok", "Uloženo.");
+      await loadSettings();
+    } catch (err) {
+      show($("save-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  // --- settings: weight ------------------------------------------------------------------
+  function drawScaleSettings(data) {
+    const listener = data.listener;
+    const info = listener.dev ? [["Stav", "dev režim, bez Home Assistantu"]] : [
+      ["Stav", listener.connected ? "připojeno od " + dateTime(new Date(listener.since)) : "nepřipojeno" + (listener.error ? ": " + listener.error : "")],
+      ["Poslední vážení", listener.last_event ? dateTime(new Date(listener.last_event)) : "od spuštění žádné"],
+      ["Osob na váze", String(data.scale_persons.length)],
+    ];
+    if (data.last_backfill) info.push(["Historie čtena", dateTime(new Date(data.last_backfill.at))]);
+    $("listener-info").replaceChildren(...info.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+
+    $("scale-users").replaceChildren(...data.members.map((m) => {
+      const select = document.createElement("select");
+      select.dataset.user = m.id;
+      select.append(new Option(m.auto_scale_person ? "Automaticky: " + m.auto_scale_person : "Automaticky (nenalezena)", ""));
+      for (const p of data.scale_persons) select.append(new Option(p.name, p.device_id));
+      select.append(new Option("Bez váhy", "none"));
+      const chosen = (m.profile || {}).scale_person || "";
+      if (chosen && ![...select.options].some((o) => o.value === chosen)) select.append(new Option("(už na váze není)", chosen));
+      select.value = chosen;
+      return el("div", { className: "user" }, field(m.name, select));
+    }));
+    if (!data.members.length) $("scale-users").append(el("p", { className: "hint", textContent: "Nejdřív přidej uživatele." }));
+
+    $("unassigned").replaceChildren(...data.unassigned.map((u) => {
+      const who = el("select", { ariaLabel: "Komu vážení patří" });
+      who.append(new Option("Komu patří…", ""));
+      for (const m of data.members) who.append(new Option(m.name, m.id));
+      const assign = el("button", { className: "secondary", textContent: "Přiřadit" });
+      const discard = el("button", { className: "secondary", textContent: "Zahodit" });
+      const status = el("div", { className: "status", role: "status" });
+      const act = async (path, body) => {
+        assign.disabled = discard.disabled = true;
+        try {
+          await post(path, body);
+          await loadSettings();
+        } catch (err) {
+          show(status, "err", err.message);
+          assign.disabled = discard.disabled = false;
+        }
+      };
+      assign.addEventListener("click", () => {
+        if (!who.value) { show(status, "err", "Vyber uživatele."); return; }
+        act("api/admin/assign", { id: u.id, user_id: who.value });
+      });
+      discard.addEventListener("click", () => {
+        if (confirm("Zahodit vážení " + fmt(u.weight_kg) + " kg?")) act("api/admin/discard", { id: u.id });
+      });
+      const extra = [u.data.fat_percent != null ? "tuk " + fmt(u.data.fat_percent) + " %" : "", u.person ? "osoba na váze: " + u.person : "váha osobu nepoznala"]
+        .filter(Boolean).join(" · ");
+      return el("div", { className: "unassigned" },
+        el("div", {}, el("div", { className: "measure-value", textContent: fmt(u.weight_kg) + " kg" }),
+          el("div", { className: "measure-extra", textContent: dateTime(new Date(u.measured_at)) + " · " + extra })),
+        el("div", { className: "actions" }, who, assign, discard), status);
+    }));
+    if (!data.unassigned.length) $("unassigned").append(el("p", { className: "hint", textContent: "Žádná nejsou." }));
+  }
+
+  async function runBackfill(statistics) {
+    const buttons = [$("backfill"), $("backfill-stats")];
+    buttons.forEach((b) => { b.disabled = true; });
+    show($("backfill-status"), "", statistics ? "Procházím statistiky, může to chvíli trvat…" : "Čtu historii…");
+    try {
+      const body = await post("api/admin/backfill", { statistics });
+      const parts = Object.entries(body.result).map(([name, r]) => r.skipped ? name + ": " + r.skipped
+        : name + ": z historie " + r.history + (statistics ? ", ze statistik " + r.statistics : ""));
+      show($("backfill-status"), "ok", parts.length ? "Přidáno – " + parts.join("; ") + "." : "Nejsou žádní uživatelé.");
+      await loadSettings();
+    } catch (err) {
+      show($("backfill-status"), "err", err.message);
+    } finally {
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  }
+  $("backfill").addEventListener("click", () => runBackfill(false));
+  $("backfill-stats").addEventListener("click", () => runBackfill(true));
+
+  async function loadSettings() {
+    const data = await api("api/admin");
+    persons = data.persons;
+    show($("settings-status"), "err", data.problems.join(" "));
+    $("users").replaceChildren(...data.members.map(userRow));
+    candidates.replaceChildren(...data.candidates.map((u) => new Option(u.name, u.id)));
+    refreshCandidates();
+    const admins = data.admins.join(", ") || "nikdo";
+    $("admins-hint").textContent = data.admins_from_option
+      ? "Podle volby admins: " + admins + "."
+      : "Volba admins je prázdná, takže správci jsou všichni administrátoři Home Assistantu: " + admins + ".";
+    drawScaleSettings(data);
+    const info = [["Verze schématu", data.database.schema],
+      ...Object.entries(data.database.counts).map(([t, n]) => [TABLE_NAMES[t] || t, n])];
+    $("db-info").replaceChildren(...info.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: String(v) })]));
+  }
+
+  // --- settings: backup ----------------------------------------------------------------
+  $("export-all").href = "api/admin/export" + location.search;
+  const importFile = $("import-file");
+  const importButton = $("import");
+
+  function sendZip(extra) {
+    const params = new URLSearchParams(location.search);
+    for (const [k, v] of Object.entries(extra)) params.set(k, v);
+    return fetch("api/admin/import?" + params, {
+      method: "POST", headers: { "Content-Type": "application/zip" }, body: importFile.files[0],
+    }).then(async (response) => {
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Chyba " + response.status);
+      return body;
+    });
+  }
+
+  /** {backup user id: user id here or ""} from the mapping selects. */
+  function importMap() {
+    return Object.fromEntries([...document.querySelectorAll("#import-users select")].map((s) => [s.dataset.source, s.value]));
+  }
+
+  function importReady() {
+    const map = importMap();
+    importButton.disabled = !Object.values(map).some(Boolean);
+  }
+
+  function drawImportUsers(body) {
+    $("import-users").replaceChildren(...body.users.map((u) => {
+      const select = document.createElement("select");
+      select.dataset.source = u.id;
+      select.append(new Option("Nepřenášet", ""));
+      for (const h of body.ha_users) select.append(new Option(h.name, h.id));
+      select.value = u.suggested;
+      select.addEventListener("change", importReady);
+      const label = (u.name || "Neznámé jméno (" + u.id.slice(0, 8) + "…)") + " – vážení: " + u.rows;
+      return el("div", { className: "user" }, field(label, select));
+    }));
+    if (!body.users.length) $("import-users").append(el("p", { className: "hint", textContent: "Záloha žádné uživatele nemá." }));
+  }
+
+  importFile.addEventListener("change", async () => {
+    importButton.disabled = true;
+    $("import-preview").hidden = true;
+    show($("import-status"), "", "");
+    if (!importFile.files[0]) return;
+    try {
+      const body = await sendZip({ dry: "1" });
+      $("import-summary").textContent = "Záloha z " + dateTime(new Date(body.manifest.exported_at))
+        + (body.manifest.user_id ? " (data jednoho uživatele)" : "") + "."
+        + (body.has_settings ? "" : " Nastavení (profily) v ní není.");
+      $("import-profiles").closest("label").hidden = !body.has_settings;
+      drawImportUsers(body);
+      $("import-preview").hidden = false;
+      importReady();
+    } catch (err) {
+      show($("import-status"), "err", err.message);
+    }
+  });
+
+  importButton.addEventListener("click", async () => {
+    importButton.disabled = true;
+    show($("import-status"), "", "Importuji…");
+    try {
+      const body = await sendZip({ map: JSON.stringify(importMap()), profiles: $("import-profiles").checked ? "1" : "0" });
+      const parts = Object.entries(body.tables).map(([t, r]) => (TABLE_NAMES[t] || t) + ": přidáno " + r.added
+        + (r.skipped ? ", už tu bylo " + r.skipped : "") + (r.excluded ? ", nepřeneseno " + r.excluded : ""));
+      show($("import-status"), "ok", "Hotovo. " + (parts.join("; ") || "Žádná data.")
+        + (body.added_members ? " Nových uživatelů: " + body.added_members + "." : ""));
+      importFile.value = "";
+      $("import-preview").hidden = true;
+      await loadSettings();
+    } catch (err) {
+      show($("import-status"), "err", err.message);
+      importButton.disabled = false;
+    }
+  });
+
+  // --- live: /api/wait answers as soon as anything changes (a new weigh-in...) ---------
+  async function watch() {
+    let seen = -1;
+    for (;;) {
+      try {
+        const response = await fetch("api/wait" + (location.search ? location.search + "&" : "?") + "v=" + seen);
+        if (!response.ok) throw new Error(response.status);
+        const { v } = await response.json();
+        if (seen !== -1 && v !== seen) {
+          if (IS_MEMBER) loadWeight();
+          if (settingsLoaded && !$("settings").hidden) loadSettings().catch(() => {});
+        }
+        seen = v;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 10000));
+      }
+    }
+  }
+
+  // --- start --------------------------------------------------------------------------
+  setupFilters();
+  api("api/me").then((me) => {
+    toggle.hidden = !me.is_admin;
+    render();
+  }).catch(() => render());
+  render();
+  if (IS_MEMBER) loadWeight();
+  watch();
+</script>
+</body>
+</html>

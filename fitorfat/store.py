@@ -1,0 +1,320 @@
+"""FitOrFat data: one SQLite file, plus export to and import from a ZIP of CSV files.
+
+The database is the working store (queries by day/week/month, upserts without duplicates);
+the ZIP is for backups and moving data between installations. Each table has a natural key
+(UNIQUE) so an import merges: rows already there are kept, new ones are added.
+
+The schema grows by appending to MIGRATIONS; PRAGMA user_version says how many have run.
+"""
+
+import csv
+import io
+import json
+import sqlite3
+import threading
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+# Each entry is one schema step, run once, in order. Never edit a step that has shipped: add one.
+MIGRATIONS = [
+    """
+    CREATE TABLE weighins (
+        id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL,            -- Home Assistant user id
+        measured_at TEXT NOT NULL,        -- ISO 8601, UTC
+        weight_kg REAL NOT NULL,
+        bmi REAL,
+        fat_percent REAL,
+        fat_mass_kg REAL,
+        muscle_mass_kg REAL,
+        water_percent REAL,
+        protein_percent REAL,
+        bone_mass_kg REAL,
+        visceral_fat REAL,
+        bmr_kcal REAL,
+        metabolic_age REAL,
+        impedance REAL,
+        heart_rate REAL,
+        source TEXT NOT NULL,             -- s400 | manual | import
+        note TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE (user_id, measured_at)
+    );
+    CREATE INDEX weighins_user_time ON weighins (user_id, measured_at);
+    """,
+    # 0.2.0: everything the S400 sends; hidden = deleted by the user, kept so that the scale's
+    # history does not bring it back; weigh-ins the scale could not give to a member.
+    """
+    ALTER TABLE weighins ADD COLUMN impedance_low REAL;
+    ALTER TABLE weighins ADD COLUMN body_score REAL;
+    ALTER TABLE weighins ADD COLUMN body_type TEXT;
+    ALTER TABLE weighins ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE unassigned_weighins (
+        id INTEGER PRIMARY KEY,
+        measured_at TEXT NOT NULL,
+        weight_kg REAL NOT NULL,
+        person TEXT,                      -- the scale person's name, if the scale knew one
+        person_entity TEXT,
+        data TEXT NOT NULL,               -- weighins columns as JSON
+        received_at TEXT NOT NULL,
+        UNIQUE (measured_at, weight_kg)
+    );
+    """,
+]
+
+# Columns a weigh-in may have (besides id, user_id and the bookkeeping ones).
+WEIGHIN_VALUES = (
+    "weight_kg", "bmi", "fat_percent", "fat_mass_kg", "muscle_mass_kg", "water_percent", "protein_percent",
+    "bone_mass_kg", "visceral_fat", "bmr_kcal", "metabolic_age", "impedance", "impedance_low",
+    "heart_rate", "body_score", "body_type",
+)
+SOURCES = ("s400", "s400_history", "ha_statistics", "manual", "import")
+
+# Tables in the export, with the columns that make a row unique (used when importing).
+TABLES = {"weighins": ("user_id", "measured_at")}
+EXPORT_FORMAT = 1
+
+
+def now_utc() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class BackupError(ValueError):
+    """The uploaded file is not a FitOrFat export (message is for the page, in Czech)."""
+
+
+class Store:
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = threading.Lock()
+        # One connection shared by the server threads, used only under self.lock.
+        # Rollback journal (not WAL): the whole database is one file, so a Home Assistant
+        # backup copying /data never sees a half-merged -wal file.
+        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=DELETE")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.migrate()
+
+    def migrate(self) -> None:
+        with self.lock:
+            done = self.db.execute("PRAGMA user_version").fetchone()[0]
+            for number, step in enumerate(MIGRATIONS[done:], start=done + 1):
+                self.db.executescript(f"BEGIN; {step}; PRAGMA user_version = {number}; COMMIT;")
+
+    def schema_version(self) -> int:
+        with self.lock:
+            return self.db.execute("PRAGMA user_version").fetchone()[0]
+
+    def columns(self, table: str) -> list[str]:
+        return [row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")]
+
+    def counts(self, user_id: str | None = None) -> dict[str, int]:
+        """Rows per table, all users or one."""
+        with self.lock:
+            if user_id is None:
+                counts = {t: self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
+                counts["unassigned_weighins"] = self.db.execute("SELECT COUNT(*) FROM unassigned_weighins").fetchone()[0]
+                return counts
+            return {t: self.db.execute(f"SELECT COUNT(*) FROM {t} WHERE user_id = ?", (user_id,)).fetchone()[0]
+                    for t in TABLES}
+
+    def last_weighin(self, user_id: str) -> dict | None:
+        with self.lock:
+            row = self.db.execute(
+                "SELECT * FROM weighins WHERE user_id = ? AND NOT hidden ORDER BY measured_at DESC LIMIT 1", (user_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    # --- weigh-ins ---------------------------------------------------------------
+
+    def add_weighin(self, user_id: str, values: dict, source: str, note: str | None = None) -> int | None:
+        """Store a weigh-in unless this user already has one at that moment (also a hidden one).
+        Returns the new row id, or None when it was already there."""
+        row = {c: values[c] for c in WEIGHIN_VALUES if values.get(c) is not None}
+        row |= {"user_id": user_id, "measured_at": values["measured_at"], "source": source,
+                "note": note, "created_at": now_utc()}
+        with self.lock:
+            cursor = self.db.execute(
+                f"INSERT OR IGNORE INTO weighins ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                list(row.values()),
+            )
+        return cursor.lastrowid if cursor.rowcount else None
+
+    def weighins(self, user_id: str) -> list[dict]:
+        """A user's visible weigh-ins, oldest first, without empty columns."""
+        columns = ("id", "measured_at", *WEIGHIN_VALUES, "source", "note")
+        with self.lock:
+            rows = self.db.execute(
+                f"SELECT {', '.join(columns)} FROM weighins WHERE user_id = ? AND NOT hidden ORDER BY measured_at",
+                (user_id,),
+            ).fetchall()
+        return [{k: row[k] for k in columns if row[k] is not None} for row in rows]
+
+    def hide_weighin(self, user_id: str, weighin_id: int) -> bool:
+        with self.lock:
+            cursor = self.db.execute(
+                "UPDATE weighins SET hidden = 1 WHERE id = ? AND user_id = ? AND NOT hidden", (weighin_id, user_id)
+            )
+        return bool(cursor.rowcount)
+
+    def weighin_bounds(self, user_id: str, sources: tuple[str, ...] | None = None) -> tuple[str | None, str | None]:
+        """First and last measured_at of a user's weigh-ins (hidden too), optionally of some sources."""
+        query = "SELECT MIN(measured_at), MAX(measured_at) FROM weighins WHERE user_id = ?"
+        args: list = [user_id]
+        if sources:
+            query += f" AND source IN ({', '.join('?' * len(sources))})"
+            args += sources
+        with self.lock:
+            first, last = self.db.execute(query, args).fetchone()
+        return first, last
+
+    # --- weigh-ins nobody was found for -----------------------------------------
+
+    def add_unassigned(self, values: dict, person: str | None, person_entity: str | None) -> bool:
+        with self.lock:
+            cursor = self.db.execute(
+                "INSERT OR IGNORE INTO unassigned_weighins "
+                "(measured_at, weight_kg, person, person_entity, data, received_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (values["measured_at"], values["weight_kg"], person, person_entity,
+                 json.dumps(values, ensure_ascii=False), now_utc()),
+            )
+        return bool(cursor.rowcount)
+
+    def unassigned(self) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT id, measured_at, weight_kg, person, person_entity, data FROM unassigned_weighins "
+                "ORDER BY measured_at DESC"
+            ).fetchall()
+        return [{**dict(row), "data": json.loads(row["data"])} for row in rows]
+
+    def take_unassigned(self, unassigned_id: int) -> dict | None:
+        """Remove an unassigned weigh-in and return its values (None if it is gone already)."""
+        with self.lock:
+            row = self.db.execute("SELECT data FROM unassigned_weighins WHERE id = ?", (unassigned_id,)).fetchone()
+            if not row:
+                return None
+            self.db.execute("DELETE FROM unassigned_weighins WHERE id = ?", (unassigned_id,))
+        return json.loads(row["data"])
+
+    # --- export / import ------------------------------------------------------
+
+    def table_csv(self, table: str, user_id: str | None = None) -> str:
+        """One table as CSV (header row first), all users or one; the id column is left out."""
+        with self.lock:
+            columns = [c for c in self.columns(table) if c != "id"]
+            query = f"SELECT {', '.join(columns)} FROM {table}"
+            args: tuple = ()
+            if user_id is not None:
+                query, args = query + " WHERE user_id = ?", (user_id,)
+            rows = self.db.execute(query + " ORDER BY rowid", args).fetchall()
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(columns)
+        writer.writerows(tuple(row) for row in rows)
+        return out.getvalue()
+
+    def export_zip(self, settings: dict, app_version: str, user_id: str | None = None,
+                   user_names: dict[str, str] | None = None) -> bytes:
+        """A ZIP with manifest.json, one CSV per table and (whole export only) settings.json.
+
+        user_names ({user_id: name}) goes into the manifest: another Home Assistant has other user
+        ids, and the names are what lets the import map the backup's users to its own.
+        """
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            manifest = {
+                "app": "fitorfat",
+                "format": EXPORT_FORMAT,
+                "schema": self.schema_version(),
+                "app_version": app_version,
+                "exported_at": now_utc(),
+                "user_id": user_id,
+                "users": user_names or {},
+                "tables": list(TABLES),
+            }
+            archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+            for table in TABLES:
+                # utf-8-sig: Excel then opens Czech and Chinese text correctly
+                archive.writestr(f"{table}.csv", self.table_csv(table, user_id).encode("utf-8-sig"))
+            if user_id is None:
+                archive.writestr("settings.json", json.dumps(settings, ensure_ascii=False, indent=2))
+        return buffer.getvalue()
+
+    @staticmethod
+    def read_export(data: bytes) -> tuple[dict, zipfile.ZipFile]:
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(data))
+            manifest = json.loads(archive.read("manifest.json"))
+        except (zipfile.BadZipFile, KeyError, ValueError) as exc:
+            raise BackupError("Soubor není záloha FitOrFat (ZIP s manifest.json).") from exc
+        if manifest.get("app") != "fitorfat":
+            raise BackupError("Soubor není záloha FitOrFat.")
+        if manifest.get("format", 0) > EXPORT_FORMAT:
+            raise BackupError("Záloha je z novější verze doplňku; nejdřív doplněk aktualizuj.")
+        return manifest, archive
+
+    def import_zip(self, data: bytes, dry_run: bool = False, user_map: dict[str, str] | None = None) -> dict:
+        """Merge an export: rows whose natural key exists are skipped. Returns counts per table
+        and {"users": {backup user id: rows}}.
+
+        user_map ({backup user id: user id here}) moves each user's rows to another id; rows of a
+        user the map leaves out (or maps to "") are not imported. Without a map ids stay as they are.
+        Columns the export has but this schema does not are ignored; missing ones stay empty.
+        Everything is one transaction: a bad row leaves the database as it was.
+        """
+        manifest, archive = self.read_export(data)
+        result: dict = {}
+        users: dict[str, int] = {}
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                for table, key in TABLES.items():
+                    name = f"{table}.csv"
+                    if name not in archive.namelist():
+                        continue
+                    text = archive.read(name).decode("utf-8-sig")
+                    rows = list(csv.DictReader(io.StringIO(text)))
+                    known = set(self.columns(table)) - {"id"}
+                    added = skipped = excluded = 0
+                    for row in rows:
+                        values = {c: (v if v != "" else None) for c, v in row.items() if c in known}
+                        if any(not values.get(k) for k in key):
+                            raise BackupError(f"{name}: řádek bez {', '.join(key)}.")
+                        if "user_id" in values:
+                            source = values["user_id"]
+                            users[source] = users.get(source, 0) + 1
+                            if user_map is not None:
+                                if not user_map.get(source):
+                                    excluded += 1
+                                    continue
+                                values["user_id"] = user_map[source]
+                        if table == "weighins":
+                            values.setdefault("source", "import")
+                            values.setdefault("created_at", now_utc())
+                        cols = list(values)
+                        cursor = self.db.execute(
+                            f"INSERT OR IGNORE INTO {table} ({', '.join(cols)}) "
+                            f"VALUES ({', '.join('?' * len(cols))})",
+                            [values[c] for c in cols],
+                        )
+                        if cursor.rowcount:
+                            added += 1
+                        else:
+                            skipped += 1
+                    result[table] = {"added": added, "skipped": skipped, "excluded": excluded}
+            except (sqlite3.Error, BackupError) as exc:
+                self.db.execute("ROLLBACK")
+                if isinstance(exc, BackupError):
+                    raise
+                raise BackupError(f"Import se nepovedl: {exc}") from exc
+            self.db.execute("ROLLBACK" if dry_run else "COMMIT")
+        settings = None
+        if "settings.json" in archive.namelist():
+            try:
+                settings = json.loads(archive.read("settings.json"))
+            except ValueError:
+                settings = None
+        return {"manifest": manifest, "tables": result, "settings": settings, "users": users}
