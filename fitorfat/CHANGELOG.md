@@ -9,6 +9,10 @@
 - V kartě Garminu nová volba **Načítat aktivity a denní kalorie** (zapnutá). Po připojení se načte rok
   aktivit a 30 dní denních kalorií a kroků.
 - Připraveno na více zdrojů: stejná aktivita z Garminu i Stravy bude jedna se dvěma štítky.
+- Oprava grafu: trendová čára mohla vyletět z grafu přes celou stránku, když poslední měření před
+  obdobím bylo staré a hodně jiné (typicky tuk z dávné historie z Garminu). Trend teď navazuje na
+  hodnotu před obdobím, jen když není zastaralá, osa ji zahrne a čára je oříznutá na plochu grafu.
+  Stejně se počítá dlaždice Za období.
 
 ## 0.3.1
 
