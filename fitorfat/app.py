@@ -589,6 +589,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/profile": ("get_profile", False),
         "/api/connections": ("get_connections", False),
         "/api/connections/garmin/compare": ("get_garmin_compare", False),
+        "/api/connections/garmin/profile": ("get_garmin_profile", False),
         "/api/admin": ("get_admin", True),
         "/api/admin/export": ("get_export_all", True),
     }
@@ -772,6 +773,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.member_only(user):
             return
         self.send_json(200, self.app.garmin.compare(user["id"]))
+
+    def get_garmin_profile(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        found = self.app.garmin.profile(user["id"])
+        log(f"{user['name']} načetl profil z Garminu: " + (", ".join(found) or "nic"))
+        self.send_json(200, {"profile": found})
 
     def post_garmin_act(self, user: dict) -> None:
         if not self.member_only(user):

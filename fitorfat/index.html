@@ -162,13 +162,28 @@
   .form > .secondary { justify-self: start; }
   dl + .hint { margin-top: 8px; }
   .user-info { font-size: 13px; color: var(--muted); }
+  .nav-card { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none;
+    background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+  .icon-button.away { visibility: hidden; }
+  .nav-card:hover { background: color-mix(in srgb, var(--card), var(--text) 4%); }
+  .nav-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nav-card h3 { margin: 0 0 2px; }
+  .nav-card .measure-main { flex: 1; min-width: 0; }
+  .nav-card .chevron { width: 24px; height: 24px; fill: var(--muted); flex-shrink: 0; }
+  header .title { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  header .title .icon-button { margin-left: -8px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div class="topbar">
   <header>
-    <h1 id="title">FitOrFat</h1>
+    <div class="title">
+      <button id="back" class="icon-button" hidden aria-label="Zpět" title="Zpět">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z"/></svg>
+      </button>
+      <h1 id="title">FitOrFat</h1>
+    </div>
     <button id="settings-toggle" class="icon-button" hidden aria-label="Nastavení" title="Nastavení">
       <svg id="icon-settings" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.62l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.72 8.47a.48.48 0 0 0 .12.62l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.62l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.62l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/></svg>
       <svg id="icon-close" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12Z"/></svg>
@@ -231,12 +246,13 @@
       </section>
       <div class="tiles" id="tiles"></div>
       <div id="charts" class="form"></div>
-      <section>
-        <h3>Měření</h3>
-        <p class="hint" id="list-hint"></p>
-        <div id="measure-list"></div>
-        <button id="list-more" class="secondary" hidden>Zobrazit další</button>
-      </section>
+      <a id="list-open" class="nav-card" href="#weight/list">
+        <div class="measure-main">
+          <h3>Měření</h3>
+          <div class="measure-extra" id="list-summary"></div>
+        </div>
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41Z"/></svg>
+      </a>
     </div>
     <section>
       <details class="fold" id="manual">
@@ -277,12 +293,30 @@
   </section>
 </main>
 
+<main id="measurements" hidden>
+  <div id="list-error" class="status err" role="status"></div>
+  <section class="filters" aria-label="Období">
+    <div class="segmented" id="list-range" role="group" aria-label="Období">
+      <button data-range="30">Měsíc</button>
+      <button data-range="91">3 měs.</button>
+      <button data-range="182">Půlrok</button>
+      <button data-range="365">Rok</button>
+      <button data-range="all">Vše</button>
+    </div>
+  </section>
+  <section>
+    <p class="hint" id="list-hint"></p>
+    <div id="measure-list"></div>
+    <button id="list-more" class="secondary" hidden>Zobrazit další</button>
+  </section>
+</main>
+
 <main id="settings" hidden>
   <div id="settings-status" class="status err" role="status"></div>
 
   <div data-panel="profile" class="form" hidden>
     <section class="form">
-      <h3>Můj profil</h3>
+      <div class="card-head"><h3>Můj profil</h3><button id="p-garmin" class="secondary" hidden>Načíst z Garminu</button></div>
       <p class="hint">Výška, datum narození a pohlaví poslouží k výpočtu bazálního metabolismu, když ho váha
         nepošle. Cílová váha se ukáže v grafu.</p>
       <div class="row2">
@@ -517,6 +551,8 @@
   let settingsLoaded = false; // the admin tabs' data (api/admin)
   let homeTab = null;
   let settingsTab = null;
+  let listView = false;       // #weight/list: the measurements on their own screen
+  let listFromCard = false;   // opened from the card: back is history.back(), else (reload, link) back to #weight
 
   /** Settings tabs this user may open: their own (members) and the admin ones (admins). */
   function settingsTabs() {
@@ -529,16 +565,20 @@
     const [first, second] = location.hash.slice(1).split("/");
     const SETTINGS_TABS = settingsTabs();
     const inSettings = first === "settings" && !toggle.hidden && SETTINGS_TABS.length > 0;
+    listView = !inSettings && IS_MEMBER && first === "weight" && second === "list";
     const tab = inSettings ? (SETTINGS_TABS.includes(second) ? second : SETTINGS_TABS[0])
       : (HOME_TABS.includes(first) ? first : HOME_TABS[0]);
-    $("home").hidden = inSettings;
+    $("home").hidden = inSettings || listView;
+    $("measurements").hidden = !listView;
     $("settings").hidden = !inSettings;
-    $("home-tabs").hidden = inSettings || !IS_MEMBER;
+    $("home-tabs").hidden = inSettings || listView || !IS_MEMBER;
+    $("back").hidden = !listView;
+    toggle.classList.toggle("away", listView);
     $("settings-tabs").hidden = !inSettings;
     // SVG elements have no .hidden property: toggle the attribute
     $("icon-settings").toggleAttribute("hidden", inSettings);
     $("icon-close").toggleAttribute("hidden", !inSettings);
-    $("title").textContent = inSettings ? "Nastavení" : "FitOrFat";
+    $("title").textContent = inSettings ? "Nastavení" : listView ? "Měření" : "FitOrFat";
     toggle.setAttribute("aria-label", inSettings ? "Zavřít nastavení" : "Nastavení");
     toggle.title = toggle.getAttribute("aria-label");
     const view = inSettings ? $("settings") : $("home");
@@ -562,7 +602,15 @@
       homeTab = tab;
       if (tab === "weight" && IS_MEMBER) drawWeight(); // widths may have changed while hidden
     }
+    if (!listView) listFromCard = false;
+    window.scrollTo(0, 0);
   }
+
+  $("list-open").addEventListener("click", () => { listFromCard = true; });
+  $("back").addEventListener("click", () => {
+    if (listFromCard) history.back();
+    else location.replace("#weight");
+  });
 
   toggle.addEventListener("click", () => {
     if (location.hash.startsWith("#settings")) history.back();
@@ -635,7 +683,7 @@
   }
 
   function setupFilters() {
-    for (const button of $("range").querySelectorAll("button")) {
+    for (const button of document.querySelectorAll("#range button, #list-range button")) {
       button.addEventListener("click", () => {
         state.range = button.dataset.range;
         keep("range", state.range);
@@ -891,7 +939,7 @@
           await loadWeight();
         } catch (err) {
           remove.disabled = false;
-          show($("weight-error"), "err", err.message);
+          show($("list-error"), "err", err.message);
         }
       });
       return el("div", { className: "measure" },
@@ -904,17 +952,39 @@
     $("list-more").hidden = rows.length <= state.listShown;
   }
 
+  /** The card on the weight tab that opens the list: how many in the period, and the newest. */
+  function drawListCard() {
+    const startT = rangeStart();
+    const count = state.data.weighins.filter((w) => Date.parse(w.measured_at) >= startT).length;
+    const last = state.data.weighins[state.data.weighins.length - 1];
+    const parts = [count ? `${count} za zvolené období` : "za zvolené období žádné"];
+    if (last) parts.push(`poslední ${dateTime(new Date(last.measured_at))}, ${fmt(last.weight_kg)} kg`);
+    $("list-summary").textContent = parts.join(" · ");
+  }
+
   function drawWeight() {
     if (!state.data || homeTab !== "weight" || !$("settings").hidden) return;
+    for (const button of document.querySelectorAll("#range button, #list-range button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.range === state.range));
+    }
+    if (listView) {
+      show($("list-error"), "err", "");
+      if (state.data.weighins.length) drawList();
+      else {
+        $("list-hint").textContent = "Zatím žádné vážení.";
+        $("measure-list").replaceChildren();
+        $("list-more").hidden = true;
+      }
+      return;
+    }
     const has = state.data.weighins.length > 0;
     $("weight-empty").hidden = has;
     $("weight-content").hidden = !has;
     if (!has) return;
-    for (const button of $("range").querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.range === state.range));
     drawChips();
     drawTiles();
     drawCharts();
-    drawList();
+    drawListCard();
   }
 
   async function loadWeight() {
@@ -986,6 +1056,7 @@
       $("p-birth").max = new Date().toISOString().slice(0, 10);
       $("p-height").value = p.height_cm ?? "";
       $("p-goal").value = p.goal_weight_kg ?? "";
+      api("api/connections").then((c) => { $("p-garmin").hidden = c.garmin?.status !== "connected"; }).catch(() => {});
       info($("p-scale"), [
         ["Osoba v HA", data.person ? (data.person.name || data.person.entity_id) : "žádná"],
         ["Osoba na váze", data.scale_person === "none" ? "bez váhy" : (data.scale_person || "nenalezena")],
@@ -1005,6 +1076,37 @@
       show($("p-status"), "ok", "Uloženo.");
       await loadProfile();
       if (IS_MEMBER) loadWeight();
+    } catch (err) {
+      show($("p-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  // Fill the form from Garmin; the member checks it and saves (nothing is saved here).
+  $("p-garmin").addEventListener("click", async () => {
+    const button = $("p-garmin");
+    button.disabled = true;
+    show($("p-status"), "", "Načítám z Garminu…");
+    try {
+      const g = (await api("api/connections/garmin/profile")).profile;
+      const fields = [
+        ["sex", "p-sex", "pohlaví", (v) => (v === "male" ? "muž" : "žena")],
+        ["birth_date", "p-birth", "datum narození", (v) => new Date(v + "T12:00").toLocaleDateString("cs-CZ")],
+        ["height_cm", "p-height", "výška", (v) => v + " cm"],
+      ];
+      const changed = [], same = [];
+      for (const [key, id, label, text] of fields) {
+        if (g[key] === undefined) continue;
+        if (String($(id).value) === String(g[key])) { same.push(label); continue; }
+        $(id).value = g[key];
+        changed.push(`${label} ${text(g[key])}`);
+      }
+      const missing = fields.filter(([key]) => g[key] === undefined).map(([, , label]) => label);
+      const parts = [];
+      if (changed.length) parts.push("Z Garminu doplněno: " + changed.join(", ") + ". Zkontroluj a ulož profil.");
+      else if (same.length) parts.push("Profil už odpovídá Garminu.");
+      if (missing.length) parts.push("Garmin nemá: " + missing.join(", ") + ".");
+      show($("p-status"), changed.length || same.length ? "ok" : "err", parts.join(" "));
     } catch (err) {
       show($("p-status"), "err", err.message);
     } finally {

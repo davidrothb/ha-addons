@@ -139,6 +139,12 @@ class Garmin:
             raise GarminConnectAuthenticationError("Authentication failed (401 Unauthorized)")
         return state["accounts"][self.email]
 
+    def get_user_profile(self) -> dict:
+        with LOCK:
+            self._account(_load())
+        return {"id": 1, "userData": {"gender": "FEMALE", "weight": 61500.0, "height": 167.0, "timeFormat": "time_twenty_four_hr",
+                                      "birthDate": "1991-04-23", "measurementSystem": "metric", "lactateThresholdHeartRate": None}}
+
     def get_weigh_ins(self, startdate: str, enddate: str) -> dict:
         with LOCK:
             samples = self._account(_load())["weighins"]

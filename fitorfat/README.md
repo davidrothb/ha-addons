@@ -27,7 +27,8 @@ Ozubené kolečko v horní liště otevře nastavení. Každý uživatel FitOrFa
 správci navíc ty společné:
 
 - **Profil** (každý sám sobě): pohlaví, datum narození a výška (pro výpočet bazálního metabolismu,
-  když ho váha nepošle) a cílová váha. Pod tím, která osoba v HA a osoba na váze jsou jeho (mění
+  když ho váha nepošle) a cílová váha. S připojeným Garminem je doplní tlačítko **Načíst z Garminu**
+  (pohlaví, datum narození, výška; uloží se až tlačítkem Uložit profil). Pod tím, která osoba v HA a osoba na váze jsou jeho (mění
   správce), a **Stáhnout moje data**.
 - **Propojení** (každý sám sobě): Garmin Connect, viz níže. Strava a Hevy přibudou.
 - **Uživatelé** (správce): kdo FitOrFat používá. Přidávají se výběrem z uživatelů HA a ukládají se
@@ -66,7 +67,9 @@ váhou splynou v jedno. Totéž vážení se nikdy neuloží dvakrát (klíč je
   cílové váhy, s odhadem kdy (když tempo míří k cíli).
 - Graf pro každou vybranou veličinu: body jsou měření, čára trend, u váhy i cíl. Klepnutím nebo
   najetím se ukáže hodnota a trend v daném dni.
-- Seznam měření za období (nejnovější nahoře). **Smazat** vážení skryje; z historie se nevrátí.
+- Karta **Měření** s počtem za období a posledním vážením. Klepnutí otevře seznam měření na
+  vlastní obrazovce (nejnovější nahoře, vlastní výběr období, šipka zpět). **Smazat** vážení skryje;
+  z historie se nevrátí.
 - **Přidat vážení ručně:** čas, váha, volitelně tuk a poznámka.
 
 Trend je exponenciální klouzavý průměr, který bere ohled na mezery mezi váženími: týdenní reaguje

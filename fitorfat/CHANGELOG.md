@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- **Profil z Garminu:** s připojeným Garminem doplní tlačítko **Načíst z Garminu** v profilu pohlaví,
+  datum narození a výšku. Formulář ukáže, co se změnilo, a uloží se až po kontrole.
+- **Seznam měření na vlastní obrazovce:** v záložce Váha je místo seznamu karta **Měření** (kolik za
+  období, poslední vážení); klepnutí otevře celý seznam s výběrem období a mazáním, šipka zpět vrátí.
+
 ## 0.3.0
 
 - **Garmin Connect:** každý uživatel si v Nastavení → Propojení připojí svůj účet e-mailem a heslem

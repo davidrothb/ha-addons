@@ -153,6 +153,30 @@ def parse_weighins(answer) -> list[dict]:
     return sorted(out, key=lambda w: w["measured_at"])
 
 
+def parse_profile(answer) -> dict:
+    """sex, birth_date and height_cm from Garmin's user settings (userData: gender MALE/FEMALE,
+    birthDate YYYY-MM-DD, height in cm); what is missing or odd is left out."""
+    data = answer.get("userData") if isinstance(answer, dict) else None
+    if not isinstance(data, dict):
+        data = answer if isinstance(answer, dict) else {}
+    out = {}
+    sex = str(data.get("gender") or "").lower()
+    if sex in ("male", "female"):
+        out["sex"] = sex
+    birth = str(data.get("birthDate") or "")[:10]
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", birth) and date(1900, 1, 1) < date.fromisoformat(birth) < date.today():
+            out["birth_date"] = birth
+    except ValueError:
+        pass
+    height = _number(data.get("height"))
+    if height and height < 3:  # metres
+        height *= 100
+    if height and 100 <= height <= 250:
+        out["height_cm"] = round(height)
+    return out
+
+
 def fit_values(weighin: dict) -> dict:
     """add_body_composition arguments for a FitOrFat weigh-in (FIT weight_scale message)."""
     def whole(key, low, high):
@@ -780,6 +804,32 @@ class Garmin:
             if self.store.run("UPDATE garmin_weighins SET delete_requested = 1 WHERE user_id = ? AND weighin_id = ?",
                               (user_id, weighin_id)):
                 self.poke(user_id)
+
+    def profile(self, user_id: str) -> dict:
+        """Sex, birth date and height as the member has them in Garmin (nothing is saved here)."""
+        conn = self.connection(user_id)
+        if not conn or conn["status"] != "connected":
+            raise GarminError("Garmin není připojený.")
+        try:
+            client = self.session(user_id)
+            try:
+                answer = client.get_user_profile()
+            except Exception as exc:  # noqa: BLE001
+                raise self.translate(exc, user_id, "načtení profilu") from None
+        except GarminError as error:
+            if error.kind == "auth":  # as in sync_logged: the saved login is gone
+                self.clients.pop(user_id, None)
+                error = GarminError("Garmin přestal uložené přihlášení přijímat (vypršelo, nebo se změnilo "
+                                    "heslo). Přihlas se znovu.", "auth")
+                self.set_error(user_id, error)
+                self.app.bump()
+            raise error
+        if self.debug:
+            log("Garmin [debug]: get_user_profile -> " + redact(json.dumps(answer, ensure_ascii=False, default=str)[:3000]))
+        found = parse_profile(answer)
+        if not found:
+            log(f"Garmin: v profilu {self.name(user_id)} z Garminu nic nebylo. Tvar: {shape(answer)}")
+        return found
 
     def compare(self, user_id: str) -> dict:
         """Both sides side by side, from the copy (as fresh as the last sync)."""
