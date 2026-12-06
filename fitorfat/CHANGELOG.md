@@ -6,6 +6,7 @@
   datum narození a výšku. Formulář ukáže, co se změnilo, a uloží se až po kontrole.
 - **Seznam měření na vlastní obrazovce:** v záložce Váha je místo seznamu karta **Měření** (kolik za
   období, poslední vážení); klepnutí otevře celý seznam s výběrem období a mazáním, šipka zpět vrátí.
+- V logu po startu je čas poslední synchronizace s Garminem v místním čase jako ostatní řádky (byl v UTC).
 
 ## 0.3.0
 

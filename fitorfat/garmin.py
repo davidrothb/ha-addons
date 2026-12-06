@@ -294,7 +294,7 @@ class Garmin:
         version = "testovací náhrada" if self.fake else (getattr(self.lib, "__version__", None) or installed_version())
         conns = self.connections()
         log(f"Garmin: knihovna {version}" + (", ladicí výpisy zapnuté" if self.debug else "") + "; propojení: "
-            + (", ".join(f"{self.name(c['user_id'])} ({c['status']}, poslední synchronizace {c['last_sync_at'] or 'žádná'}"
+            + (", ".join(f"{self.name(c['user_id'])} ({c['status']}, poslední synchronizace {local_time(c['last_sync_at'])}"
                          + (f", chyba: {c['last_error']}" if c["last_error"] else "") + ")" for c in conns) or "žádná"))
 
     # --- bookkeeping ----------------------------------------------------------------
@@ -1002,6 +1002,11 @@ class Garmin:
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 SECRET_RE = re.compile(r"(?i)((?:access_|refresh_|di_)?token|ticket|password|authorization|bearer|cookie)"
                        r"([\"']?\s*[:=]?\s*[\"']?)[^\s\"'&,;}]{6,}")
+
+
+def local_time(value: str | None) -> str:
+    """A stored UTC time as the log writes times (local, to the second), or 'žádná'."""
+    return iso_to_dt(value).astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S") if value else "žádná"
 
 
 def redact(text: str) -> str:
