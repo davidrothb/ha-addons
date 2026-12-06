@@ -1,7 +1,7 @@
 """A stand-in for python-garminconnect in --dev mode: the same calls garmin.py makes, against
 accounts kept in dev_data/fake_garmin.json. Not in the add-on image.
 
-Any e-mail logs in. Password "mfa" asks for a code (123456), "spatne" is a wrong password,
+Any e-mail logs in; a new account also has a year of activities and daily summaries. Password "mfa" asks for a code (123456), "spatne" is a wrong password,
 "limit" is Garmin blocking logins. An account with "revoked": true in the file rejects its tokens
 (as after a password change) until the next login with a password. A new account starts with a few weigh-ins from a Garmin
 scale and the app, so the comparison has something to show.
@@ -82,6 +82,55 @@ def _seed(email: str) -> dict:
     return {"weighins": samples, "next_pk": pk + 1, "name": email.split("@")[0].title()}
 
 
+FAKE_TYPES = (  # typeKey, name, minutes, km per hour (0: no distance), active kcal per minute
+    ("running", "Běh", 35, 10.5, 11),
+    ("road_biking", "Kolo", 75, 24, 8),
+    ("walking", "Procházka", 50, 5, 4),
+    ("strength_training", "Posilovna", 60, 0, 5),
+    ("lap_swimming", "Plavání", 40, 2.4, 9),
+    ("yoga", "Jóga", 30, 0, 3),
+)
+
+
+def _activity(aid: int, moment: datetime, kind: tuple, rng: random.Random) -> dict:
+    type_key, name, minutes, speed, per_minute = kind
+    minutes = round(minutes * rng.uniform(0.7, 1.3))
+    active = round(minutes * per_minute * rng.uniform(0.85, 1.15))
+    bmr = round(minutes * 1.2)
+    local = moment.astimezone()
+    return {
+        "activityId": aid,
+        "activityName": name,
+        "startTimeLocal": local.strftime("%Y-%m-%d %H:%M:%S"),
+        "startTimeGMT": moment.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        "activityType": {"typeId": 1, "typeKey": type_key, "parentTypeId": 17},
+        "distance": round(speed * minutes / 60 * 1000, 1) if speed else 0.0,
+        "duration": minutes * 60.0 + rng.randint(0, 59),
+        "elevationGain": round(rng.uniform(5, 300)) if type_key in ("running", "road_biking") else None,
+        "averageHR": rng.randint(95, 160),
+        "maxHR": rng.randint(160, 185),
+        "calories": float(active + bmr),
+        "bmrCalories": float(bmr),
+        "steps": minutes * 150 if type_key in ("running", "walking") else None,
+        "manufacturer": "GARMIN",
+    }
+
+
+def _seed_activities(email: str) -> tuple[list, int]:
+    rng = random.Random(email + "activities")
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    out, aid = [], 20000000000
+    days = 400
+    while days > 0:
+        days -= rng.choice((1, 2, 2, 3))
+        moment = (now - timedelta(days=days)).replace(hour=rng.choice((6, 7, 12, 17, 18)), minute=rng.randint(0, 59))
+        if moment > now:
+            continue
+        aid += 1
+        out.append(_activity(aid, moment, rng.choice(FAKE_TYPES), rng))
+    return out, aid + 1
+
+
 class _Client:
     def __init__(self, owner: "Garmin"):
         self.owner = owner
@@ -144,6 +193,38 @@ class Garmin:
             self._account(_load())
         return {"id": 1, "userData": {"gender": "FEMALE", "weight": 61500.0, "height": 167.0, "timeFormat": "time_twenty_four_hr",
                                       "birthDate": "1991-04-23", "measurementSystem": "metric", "lactateThresholdHeartRate": None}}
+
+    def _activities(self, state: dict) -> dict:
+        account = self._account(state)
+        if "activities" not in account:
+            account["activities"], account["next_activity"] = _seed_activities(self.email)
+        return account
+
+    def get_activities_by_date(self, startdate: str, enddate: str | None = None, activitytype=None, sortorder=None) -> list:
+        with LOCK:
+            state = _load()
+            account = self._activities(state)
+            _save(state)
+        end = enddate or "9999-12-31"
+        found = [a for a in account["activities"] if startdate <= a["startTimeLocal"][:10] <= end]
+        return sorted(found, key=lambda a: a["startTimeLocal"], reverse=sortorder != "asc")
+
+    def get_user_summary(self, cdate: str) -> dict:
+        with LOCK:
+            state = _load()
+            account = self._activities(state)
+            _save(state)
+        if cdate > datetime.now().date().isoformat():
+            raise GarminConnectConnectionError("No data received from server")
+        rng = random.Random(self.email + cdate)
+        steps = rng.randint(3000, 14000)
+        from_activities = sum(a["calories"] - a["bmrCalories"] for a in account["activities"]
+                              if a["startTimeLocal"][:10] == cdate)
+        active = round(steps * 0.035 + from_activities)
+        return {"calendarDate": cdate, "totalSteps": steps, "dailyStepGoal": 8000,
+                "totalDistanceMeters": round(steps * 0.75), "activeKilocalories": float(active),
+                "bmrKilocalories": 1750.0, "totalKilocalories": float(active + 1750),
+                "wellnessActiveKilocalories": float(active)}
 
     def get_weigh_ins(self, startdate: str, enddate: str) -> dict:
         with LOCK:

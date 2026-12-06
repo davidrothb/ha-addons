@@ -6,8 +6,8 @@ Panel vidí všichni uživatelé Home Assistantu a každý v něm má svůj pře
 pozná sám: Home Assistant mu přes Ingress předává ID a jméno přihlášeného uživatele.
 
 Hotové: váha z váhy Xiaomi S400 (integrace [ha-xiaomi-s400](https://github.com/snelstim/ha-xiaomi-s400))
-a synchronizace vážení s Garmin Connect. Plán: jídlo a kalorické tabulky včetně rozpoznání jídla
-z fotky přes Claude, aktivity ze Stravy, tréninky z Hevy, přehled za den, týden a měsíc a později
+, synchronizace vážení s Garmin Connect a aktivity s kaloriemi z Garminu. Plán: jídlo a kalorické
+tabulky včetně rozpoznání jídla z fotky přes Claude, aktivity i ze Stravy, tréninky z Hevy a později
 LLM trenér.
 
 ## Nastavení
@@ -135,6 +135,26 @@ E-maily, tokeny a hesla se z logu vymazávají, takže se dá vložit do hláše
 přidá celé odpovědi Garminu a každou synchronizaci. Ty už obsahují vážení. Častá řešení:
 přihlásit se znovu (Garmin zneplatnil přihlášení), **Aktualizovat knihovnu** v záložce Uživatelé
 (Garmin změnil přihlašování), po blokaci počkat hodinu.
+
+## Aktivity
+
+Záložka **Aktivity** ukazuje aktivity a kalorie z Garminu (u připojeného Garminu volba **Načítat
+aktivity a denní kalorie**, zapnutá). Jen se čtou, do Garminu se nic neposílá.
+
+- **Kalorie jsou aktivní:** u aktivity celkové kalorie z Garminu bez bazálního metabolismu za tu dobu,
+  u dne aktivní kalorie za celý den (aktivity i běžný pohyb). Bazální metabolismus se počítá zvlášť.
+- Nahoře období (týden, měsíc, 3 měsíce, rok) a dlaždice: aktivní kalorie dnes (z toho aktivity),
+  kroky dnes s cílem, průměr aktivních kalorií za den v období (celé dny, bez rozběhnutého dneška)
+  a počet aktivit s jejich kaloriemi a časem.
+- Pod tím dny s aktivitami, nejnovější nahoře, se souhrnem dne (kalorie, kroky). Každá aktivita má
+  ikonu podle druhu, název, aktivní kalorie jako hlavní údaj, čas a vzdálenost (nebo délku a tep)
+  a štítek zdroje. Když stejnou aktivitu přinese víc zdrojů (Garmin i Strava), je jednou se všemi
+  štítky; připraveno pro Stravu.
+
+Po připojení se načtou aktivity za poslední rok a denní kalorie a kroky za posledních 30 dní, pak při
+každé synchronizaci poslední 2 týdny aktivit a poslední dny. **Porovnat znovu** načte znovu i rok
+aktivit. Aktivita smazaná v Garminu zmizí i tady. Vypnutí volby nebo odpojení Garminu načtené
+aktivity smaže, po zapnutí se načtou znovu. Aktivity nejsou v exportu, jsou to kopie z Garminu.
 
 ## Data a zálohy
 

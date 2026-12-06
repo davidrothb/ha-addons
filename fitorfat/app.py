@@ -34,6 +34,7 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import activities
 import garmin
 import scale
 from garmin import GarminError
@@ -585,6 +586,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/me": ("get_me", False),
         "/api/wait": ("get_wait", False),
         "/api/weight": ("get_weight", False),
+        "/api/activities": ("get_activities", False),
         "/api/export": ("get_export", False),
         "/api/profile": ("get_profile", False),
         "/api/connections": ("get_connections", False),
@@ -773,6 +775,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self.member_only(user):
             return
         self.send_json(200, self.app.garmin.compare(user["id"]))
+
+    def get_activities(self, user: dict) -> None:
+        """The Aktivity tab: merged activities, days' calories and steps, and where they come from."""
+        if not self.member_only(user):
+            return
+        g = self.app.garmin.status(user["id"])
+        body = activities.for_page(self.app.store, user["id"])
+        body["garmin"] = {k: g.get(k) for k in ("connected", "status", "last_sync_at", "activities_from", "syncing")}
+        body["garmin"]["enabled"] = bool(g.get("connected") and g["options"].get("activities"))
+        self.send_json(200, body)
 
     def get_garmin_profile(self, user: dict) -> None:
         if not self.member_only(user):

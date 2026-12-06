@@ -30,6 +30,7 @@ import traceback
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import activities
 from ha import TZ, log
 
 SERVICE = "garmin"
@@ -44,7 +45,7 @@ HISTORY_YEARS = 10               # a full comparison reads this far back
 FETCH_CHUNK_DAYS = 180           # one request to Garmin covers at most this many days
 UPLOAD_PAUSE = 1.0               # seconds between uploads, to be gentle with Garmin
 MFA_TIMEOUT = 600                # a login waiting for its code is dropped after this many seconds
-DEFAULT_OPTIONS = {"push": True, "pull": True, "delete_remote": False}
+DEFAULT_OPTIONS = {"push": True, "pull": True, "delete_remote": False, "activities": True}
 WEIGHT_COLUMNS = ("weight_kg", "bmi", "fat_percent", "water_percent", "bone_mass_kg", "muscle_mass_kg",
                   "visceral_fat", "metabolic_age")
 USER_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -437,6 +438,7 @@ class Garmin:
             self.pending.pop(user_id, None)
             path = self.token_file(user_id)
             path.unlink(missing_ok=True)
+            activities.forget_garmin(self.store, user_id)
             self.store.run_many([
                 ("DELETE FROM connections WHERE user_id = ? AND service = ?", (user_id, SERVICE)),
                 ("DELETE FROM garmin_weighins WHERE user_id = ?", (user_id,)),
@@ -452,6 +454,9 @@ class Garmin:
         merged = conn["options"] | {k: bool(options[k]) for k in DEFAULT_OPTIONS if k in options}
         self.store.run("UPDATE connections SET options = ? WHERE user_id = ? AND service = ?",
                        (json.dumps(merged), user_id, SERVICE))
+        if conn["options"]["activities"] and not merged["activities"]:
+            activities.forget_garmin(self.store, user_id)
+            log(f"Garmin: {self.name(user_id)} vypnul aktivity, načtené aktivity smazány.")
         self.poke(user_id)
         self.app.bump()
         return merged
@@ -537,7 +542,7 @@ class Garmin:
             self.app.bump()
             return
         self.retry_at.pop(user_id, None)
-        changes = {k: v for k, v in result.items() if v and k != "read"}
+        changes = {k: v for k, v in result.items() if v and k not in ("read", "days_read")}
         took = f"{time.monotonic() - started:.0f} s"
         if full and result:
             seen = self.compare(user_id)
@@ -598,6 +603,13 @@ class Garmin:
         result["deleted"] = self.delete_requested(user_id, client)
         self.store.run("UPDATE connections SET last_sync_at = ?, last_error = NULL, error_at = NULL "
                        "WHERE user_id = ? AND service = ?", (now_iso(), user_id, SERVICE))
+        if options["activities"]:  # read only; a failure here leaves the weigh-ins done
+            try:
+                result |= activities.sync_garmin(self, user_id, client, self.connection(user_id) or conn, full)
+            except GarminError as error:
+                if error.kind in ("auth", "rate"):
+                    raise
+                self.set_error(user_id, GarminError(f"Aktivity se nenačetly: {error}"))
         return result
 
     def fetch(self, user_id: str, client, start: date, end: date) -> list[dict]:
@@ -928,6 +940,7 @@ class Garmin:
             "connected_at": conn["connected_at"],
             "last_sync_at": conn["last_sync_at"],
             "last_full_at": conn["last_full_at"],
+            "activities_from": conn["activities_from"],
             "last_error": conn["last_error"],
             "error_at": conn["error_at"],
             "retry_at": retry.isoformat() if retry else None,
@@ -1051,7 +1064,9 @@ def shape(node, depth: int = 0) -> str:
 
 
 SYNC_WORDS = {"read": "načteno z Garminu", "removed": "v Garminu mezitím smazáno", "matched": "spárováno",
-              "pulled": "převzato", "pushed": "odesláno", "deleted": "smazáno v Garminu", "failed": "neodesláno"}
+              "pulled": "převzato", "pushed": "odesláno", "deleted": "smazáno v Garminu", "failed": "neodesláno",
+              "activities_added": "nových aktivit", "activities_removed": "aktivit smazaných v Garminu",
+              "days_read": "dní s kaloriemi"}
 SOURCE_TYPES = {"INDEX_SCALE": "váha Index", "MANUAL": "ručně", "FIT_FILE": "soubor", "TACX": "Tacx"}
 
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- **Aktivity z Garminu:** záložka Aktivity ukazuje aktivity s aktivními kaloriemi (bez bazálního
+  metabolismu) jako hlavním údajem, ikonou podle druhu, vzdáleností nebo délkou a štítkem zdroje.
+  Nahoře aktivní kalorie a kroky dnes, průměr za den a souhrn aktivit za zvolené období; aktivity jsou
+  po dnech se souhrnem dne. Jen čtení, do Garminu se nic neposílá.
+- V kartě Garminu nová volba **Načítat aktivity a denní kalorie** (zapnutá). Po připojení se načte rok
+  aktivit a 30 dní denních kalorií a kroků.
+- Připraveno na více zdrojů: stejná aktivita z Garminu i Stravy bude jedna se dvěma štítky.
+
 ## 0.3.1
 
 - **Profil z Garminu:** s připojeným Garminem doplní tlačítko **Načíst z Garminu** v profilu pohlaví,

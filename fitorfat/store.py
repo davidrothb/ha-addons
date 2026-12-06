@@ -106,6 +106,48 @@ MIGRATIONS = [
         error TEXT
     );
     """,
+    # 4: activities and daily calories, read from the services (Garmin now, Strava later). Each
+    # source keeps its own rows; the page merges the same activity from several sources. Not in
+    # the export: they are copies, read again after connecting.
+    """
+    CREATE TABLE activities (
+        id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        source TEXT NOT NULL,             -- garmin (strava later)
+        source_id TEXT NOT NULL,          -- the activity's id on the service
+        started_at TEXT NOT NULL,         -- ISO 8601, UTC
+        local_start TEXT,                 -- wall time where it took place, YYYY-MM-DD HH:MM:SS
+        local_date TEXT NOT NULL,         -- the day it belongs to
+        type_key TEXT,                    -- the service's type (running, strength_training, ...)
+        category TEXT NOT NULL,           -- run | bike | walk | swim | strength | other
+        name TEXT,
+        duration_s REAL,
+        distance_m REAL,
+        active_kcal REAL,                 -- calories without the resting (BMR) part
+        total_kcal REAL,
+        avg_hr REAL,
+        max_hr REAL,
+        elevation_m REAL,
+        data TEXT NOT NULL,               -- the service's record as JSON
+        seen_at TEXT NOT NULL,
+        UNIQUE (user_id, source, source_id)
+    );
+    CREATE INDEX activities_user_date ON activities (user_id, local_date);
+    CREATE TABLE daily_activity (
+        user_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        date TEXT NOT NULL,
+        active_kcal REAL,                 -- the whole day's active calories (activities included)
+        total_kcal REAL,
+        bmr_kcal REAL,
+        steps INTEGER,
+        step_goal INTEGER,
+        distance_m REAL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, source, date)
+    );
+    ALTER TABLE connections ADD COLUMN activities_from TEXT;
+    """,
 ]
 
 # Columns a weigh-in may have (besides id, user_id and the bookkeeping ones).

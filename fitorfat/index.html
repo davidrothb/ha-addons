@@ -172,6 +172,22 @@
   .nav-card .chevron { width: 24px; height: 24px; fill: var(--muted); flex-shrink: 0; }
   header .title { display: flex; align-items: center; gap: 4px; min-width: 0; }
   header .title .icon-button { margin-left: -8px; }
+  .day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .day-head h3 { margin: 0; font-size: 16px; }
+  .day-head span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+  .act { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .act:last-child { border-bottom: 0; padding-bottom: 0; }
+  .act-icon { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--accent), transparent 85%); }
+  .act-icon svg { width: 22px; height: 22px; fill: var(--accent); }
+  .act-main { flex: 1; min-width: 0; }
+  .act-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .act-sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .act-kcal { text-align: right; flex-shrink: 0; display: grid; justify-items: end; gap: 4px; }
+  .act-kcal b { font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1; }
+  .act-kcal b small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .sources { display: flex; gap: 4px; }
+  .src { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -283,10 +299,28 @@
     <h3>Jídelníček</h3>
     <p class="hint">Tady bude zapisování jídla a kalorické tabulky, včetně rozpoznání jídla z fotky.</p>
   </section>
-  <section data-panel="activity" hidden>
-    <h3>Aktivity</h3>
-    <p class="hint">Tady budou aktivity ze Stravy a kolik kalorií stály.</p>
-  </section>
+  <div data-panel="activity" class="form" hidden>
+    <div id="act-error" class="status err" role="status"></div>
+    <section id="act-empty" hidden>
+      <h3 id="act-empty-title">Zatím žádné aktivity</h3>
+      <p class="hint" id="act-empty-text"></p>
+      <a id="act-connect" class="secondary" href="#settings/connections" hidden>Propojení</a>
+    </section>
+    <div id="act-content" class="form" hidden>
+      <section class="filters" aria-label="Období">
+        <div class="segmented" id="act-range" role="group" aria-label="Období">
+          <button data-range="7">Týden</button>
+          <button data-range="30">Měsíc</button>
+          <button data-range="91">3 měs.</button>
+          <button data-range="365">Rok</button>
+        </div>
+      </section>
+      <div class="tiles" id="act-tiles"></div>
+      <div id="act-days" class="form"></div>
+      <button id="act-more" class="secondary" hidden>Zobrazit další dny</button>
+      <p class="hint" id="act-foot"></p>
+    </div>
+  </div>
   <section data-panel="coach" hidden>
     <h3>Trenér</h3>
     <p class="hint">Tady bude trenér, který z tvých dat poradí, jak dál.</p>
@@ -384,6 +418,8 @@
           <span>Přebírat nová vážení z Garminu<br><span class="hint">ta, která do Garminu přijdou odjinud, od připojení</span></span></label>
         <label class="check"><input type="checkbox" data-option="delete_remote">
           <span>Když vážení tady smažu, smazat ho i v Garminu</span></label>
+        <label class="check"><input type="checkbox" data-option="activities">
+          <span>Načítat aktivity a denní kalorie<br><span class="hint">jen čtení, do Garminu se nic neposílá</span></span></label>
         <div class="buttons">
           <button id="g-sync" class="secondary">Synchronizovat teď</button>
           <button id="g-disconnect" class="secondary">Odpojit</button>
@@ -601,6 +637,7 @@
     if (!inSettings) {
       homeTab = tab;
       if (tab === "weight" && IS_MEMBER) drawWeight(); // widths may have changed while hidden
+      if (tab === "activity" && IS_MEMBER) loadActivities();
     }
     if (!listView) listFromCard = false;
     window.scrollTo(0, 0);
@@ -1001,6 +1038,150 @@
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(drawWeight, 150);
+  });
+
+  // --- activities: read from Garmin (Strava later), calories first -------------------------
+  const ACT_ICONS = { // Material icons
+    run: "M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9 1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z",
+    bike: "M15.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM5 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm5.8-10 2.4-2.4.8.8c1.3 1.3 3 2.1 5.1 2.1V9c-1.5 0-2.7-.6-3.6-1.5l-1.9-1.9c-.5-.4-1-.6-1.6-.6s-1.1.2-1.4.6L7.8 8.4c-.4.4-.6.9-.6 1.4 0 .6.2 1.1.6 1.4L11 14v5h2v-6.2l-2.2-2.3zM19 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5z",
+    walk: "M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7",
+    swim: "M22 21c-1.11 0-1.73-.37-2.18-.64-.37-.22-.6-.36-1.15-.36-.56 0-.78.13-1.15.36-.46.27-1.07.64-2.18.64s-1.73-.37-2.18-.64c-.37-.22-.6-.36-1.15-.36-.56 0-.78.13-1.15.36-.46.27-1.08.64-2.19.64-1.11 0-1.73-.37-2.18-.64-.37-.23-.6-.36-1.15-.36s-.78.13-1.15.36c-.46.27-1.08.64-2.19.64v-2c.56 0 .78-.13 1.15-.36.46-.27 1.08-.64 2.19-.64s1.73.37 2.18.64c.37.22.6.36 1.15.36.56 0 .78-.13 1.15-.36.46-.27 1.08-.64 2.19-.64 1.11 0 1.73.37 2.18.64.37.22.6.36 1.15.36s.78-.13 1.15-.36c.45-.27 1.07-.64 2.18-.64s1.73.37 2.18.64c.37.23.59.36 1.15.36v2zm0-4.5c-1.11 0-1.73-.37-2.18-.64-.37-.22-.6-.36-1.15-.36-.56 0-.78.13-1.15.36-.45.27-1.07.64-2.18.64s-1.73-.37-2.18-.64c-.37-.22-.6-.36-1.15-.36-.56 0-.78.13-1.15.36-.45.27-1.07.64-2.18.64s-1.73-.37-2.18-.64c-.37-.22-.6-.36-1.15-.36s-.78.13-1.15.36c-.47.27-1.09.64-2.2.64v-2c.56 0 .78-.13 1.15-.36.45-.27 1.07-.64 2.18-.64s1.73.37 2.18.64c.37.22.6.36 1.15.36.56 0 .78-.13 1.15-.36.45-.27 1.07-.64 2.18-.64s1.73.37 2.18.64c.37.22.6.36 1.15.36s.78-.13 1.15-.36c.45-.27 1.07-.64 2.18-.64s1.73.37 2.18.64c.37.22.6.36 1.15.36v2zM8.67 12c.56 0 .78-.13 1.15-.36.46-.27 1.08-.64 2.19-.64 1.11 0 1.73.37 2.18.64.37.22.6.36 1.15.36s.78-.13 1.15-.36c.12-.07.26-.15.41-.23L10.48 5C8.93 3.45 7.5 2.99 5 3v2.5c1.82-.01 2.89.39 4 1.5l1 1-3.25 3.25c.31.12.56.27.77.39.37.23.59.36 1.15.36zM16.5 3a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5z",
+    strength: "M20.57 14.86 22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z",
+    other: "M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z",
+  };
+  const ACT_NAMES = { run: "Běh", bike: "Kolo", walk: "Chůze", swim: "Plavání", strength: "Posilování", other: "Aktivita" };
+  const SOURCE_LABELS = { garmin: "Garmin", strava: "Strava", hevy: "Hevy" };
+  const acts = { data: null, range: stored("act_range", "30"), daysShown: 14 };
+  const kcal = (n) => fmt(Math.round(n), 0);
+  const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+
+  function duration(seconds) {
+    const minutes = Math.round((seconds || 0) / 60);
+    return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + (minutes % 60) + " min" : "");
+  }
+
+  function dayLabel(day, today) {
+    const diff = Math.round((Date.parse(today) - Date.parse(day)) / DAY);
+    if (diff === 0) return "Dnes";
+    if (diff === 1) return "Včera";
+    const d = new Date(day + "T12:00");
+    return d.toLocaleDateString("cs", { weekday: "short", day: "numeric", month: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  }
+
+  /** Under the name: when, and the most telling second figure (distance, else length and heart rate). */
+  function activityDetail(a) {
+    const parts = [a.local_start ? a.local_start.slice(11, 16) : ""];
+    if (a.distance_m > 0 && a.category === "swim") parts.push(fmt(a.distance_m, 0) + " m");
+    else if (a.distance_m > 0 && ["run", "bike", "walk", "other"].includes(a.category)) parts.push(fmt(a.distance_m / 1000, a.distance_m < 10000 ? 2 : 1) + " km");
+    if (a.duration_s) parts.push(duration(a.duration_s));
+    if (!(a.distance_m > 0) && a.avg_hr) parts.push("tep " + Math.round(a.avg_hr));
+    return parts.filter(Boolean).join(" · ");
+  }
+
+  function activityRow(a) {
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", ACT_ICONS[a.category] || ACT_ICONS.other);
+    icon.append(path);
+    const value = el("b", {}, a.active_kcal == null ? "–" : kcal(a.active_kcal), el("small", { textContent: " kcal" }));
+    const sources = el("div", { className: "sources" }, ...a.sources.map((s) => el("span", { className: "src", textContent: SOURCE_LABELS[s] || s, title: "Z " + (SOURCE_LABELS[s] || s) })));
+    return el("div", { className: "act" },
+      el("div", { className: "act-icon" }, icon),
+      el("div", { className: "act-main" },
+        el("div", { className: "act-name", textContent: a.name || ACT_NAMES[a.category] }),
+        el("div", { className: "act-sub", textContent: activityDetail(a) })),
+      el("div", { className: "act-kcal" }, value, sources));
+  }
+
+  function drawActivities() {
+    const data = acts.data;
+    if (!data) return;
+    const g = data.garmin;
+    const has = data.activities.length > 0 || Object.keys(data.days).length > 0;
+    $("act-content").hidden = !has;
+    $("act-empty").hidden = has;
+    $("act-connect").hidden = !!g.enabled;
+    if (!has) {
+      $("act-empty-title").textContent = g.enabled && (g.syncing || !g.activities_from) ? "Načítám aktivity" : "Zatím žádné aktivity";
+      $("act-empty-text").textContent = !g.connected ? "Aktivity se načítají z Garminu. Připoj ho v Nastavení → Propojení."
+        : !g.enabled ? "Načítání aktivit je v Nastavení → Propojení u Garminu vypnuté."
+        : g.status !== "connected" ? "Garmin potřebuje znovu přihlásit (Nastavení → Propojení)."
+        : g.syncing || !g.activities_from ? "Čtu z Garminu aktivity za poslední rok, chvilku to potrvá."
+        : "V Garminu za poslední rok žádné aktivity nejsou.";
+      return;
+    }
+    for (const b of $("act-range").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.range === acts.range));
+    const today = data.today;
+    const from = isoDay(Date.parse(today) - (Number(acts.range) - 1) * DAY);
+    const inRange = data.activities.filter((a) => a.local_date >= from && a.local_date <= today);
+    const byDay = new Map();
+    for (const a of inRange) byDay.set(a.local_date, [...(byDay.get(a.local_date) || []), a]);
+
+    // tiles: today, and the period
+    const day = data.days[today] || {};
+    const todayActs = byDay.get(today) || [];
+    const todayFromActs = todayActs.reduce((sum, a) => sum + (a.active_kcal || 0), 0);
+    const todayActive = day.active_kcal ?? (todayActs.length ? todayFromActs : null);
+    // the average over whole days: today is still growing (unless it is all there is)
+    const withData = Object.entries(data.days).filter(([d, v]) => d >= from && d <= today && v.active_kcal != null);
+    const whole = withData.filter(([d]) => d < today);
+    const periodDays = whole.length ? whole : withData;
+    const periodTotal = periodDays.reduce((sum, [, v]) => sum + v.active_kcal, 0);
+    const actKcal = inRange.reduce((sum, a) => sum + (a.active_kcal || 0), 0);
+    const actTime = inRange.reduce((sum, a) => sum + (a.duration_s || 0), 0);
+    const tiles = [
+      tile("Dnes aktivně", todayActive == null ? "–" : kcal(todayActive), "kcal",
+        todayActs.length ? "z toho aktivity " + kcal(todayFromActs) + " kcal" : "dnes bez aktivity"),
+      tile("Kroky dnes", day.steps == null ? "–" : fmt(day.steps, 0), "",
+        day.step_goal ? (day.steps >= day.step_goal ? "cíl " + fmt(day.step_goal, 0) + " splněn" : "cíl " + fmt(day.step_goal, 0)) : ""),
+      tile("Aktivně za den", periodDays.length ? kcal(periodTotal / periodDays.length) : "–", "kcal",
+        periodDays.length ? `průměr za ${periodDays.length} ${periodDays.length === 1 ? "den" : periodDays.length < 5 ? "dny" : "dní"}${whole.length ? " bez dneška" : ""}` : "denní kalorie zatím nejsou"),
+      tile("Aktivity", String(inRange.length), "", inRange.length ? kcal(actKcal) + " kcal · " + duration(actTime) : "za zvolené období žádné"),
+    ];
+    $("act-tiles").replaceChildren(...tiles);
+
+    // days with activities, newest first
+    const days = [...byDay.keys()].sort().reverse();
+    $("act-days").replaceChildren(...days.slice(0, acts.daysShown).map((d) => {
+      const info = data.days[d];
+      const totals = [];
+      if (info?.active_kcal != null) totals.push(kcal(info.active_kcal) + " kcal za den");
+      if (info?.steps != null) totals.push(fmt(info.steps, 0) + " kroků");
+      return el("section", {},
+        el("div", { className: "day-head" }, el("h3", { textContent: dayLabel(d, today) }), el("span", { textContent: totals.join(" · ") })),
+        ...byDay.get(d).map(activityRow));
+    }));
+    if (!days.length) $("act-days").append(el("section", { className: "empty-chart", textContent: "Za zvolené období žádné aktivity." }));
+    $("act-more").hidden = days.length <= acts.daysShown;
+    const foot = ["Aktivity se jen čtou z Garminu, nic se tam neposílá. Kalorie jsou aktivní, bez bazálního metabolismu."];
+    if (g.last_sync_at) foot.push("Naposledy načteno " + dateTime(new Date(g.last_sync_at)) + ".");
+    if (g.connected && g.status !== "connected") foot.push("Garmin potřebuje znovu přihlásit, aktivity se teď neaktualizují.");
+    $("act-foot").textContent = foot.join(" ");
+  }
+
+  async function loadActivities() {
+    try {
+      acts.data = await api("api/activities");
+      show($("act-error"), "err", "");
+      drawActivities();
+    } catch (err) {
+      show($("act-error"), "err", err.message);
+    }
+  }
+
+  for (const button of $("act-range").querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      acts.range = button.dataset.range;
+      keep("act_range", acts.range);
+      acts.daysShown = 14;
+      drawActivities();
+    });
+  }
+  $("act-more").addEventListener("click", () => {
+    acts.daysShown += 30;
+    drawActivities();
   });
 
   // --- weight: manual entry --------------------------------------------------------------
@@ -1633,6 +1814,7 @@
         const { v } = await response.json();
         if (seen !== -1 && v !== seen) {
           if (IS_MEMBER) loadWeight();
+          if (IS_MEMBER && homeTab === "activity" && !listView) loadActivities();
           if (settingsLoaded && ["users", "weight", "backup"].includes(settingsTab)) loadSettings().catch(() => {});
           if (settingsTab === "connections") loadConnections();
         }
