@@ -61,6 +61,51 @@ MIGRATIONS = [
         UNIQUE (measured_at, weight_kg)
     );
     """,
+    # 0.3.0: connections to outside services (one row per member and service; tokens are files in
+    # /data/secrets, never here) and the Garmin side of the weight sync. These tables are not in the
+    # export: they describe this installation's links, and a new one rebuilds them by matching.
+    """
+    CREATE TABLE connections (
+        user_id TEXT NOT NULL,
+        service TEXT NOT NULL,            -- garmin (strava, hevy later)
+        account TEXT,                     -- name of the account on the service, for the page
+        status TEXT NOT NULL,             -- connected | needs_login
+        options TEXT NOT NULL DEFAULT '{}',
+        connected_at TEXT NOT NULL,
+        last_sync_at TEXT,
+        last_full_at TEXT,                -- last time the whole history was compared
+        mirror_from TEXT,                 -- first day the Garmin copy below covers
+        last_error TEXT,
+        error_at TEXT,
+        PRIMARY KEY (user_id, service)
+    );
+    -- What Garmin has: a copy refreshed on every sync, for comparing and so nothing goes twice.
+    CREATE TABLE garmin_weighins (
+        id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        sample_pk TEXT NOT NULL,          -- Garmin's id of the weigh-in
+        measured_at TEXT NOT NULL,        -- ISO 8601, UTC
+        calendar_date TEXT NOT NULL,      -- the day Garmin files it under (needed to delete it)
+        weight_kg REAL NOT NULL,
+        source_type TEXT,                 -- Garmin's sourceType (INDEX_SCALE, MANUAL, ...)
+        data TEXT NOT NULL,               -- weighins columns as JSON
+        weighin_id INTEGER,               -- the FitOrFat weigh-in it is (matched, sent or taken over)
+        ignored INTEGER NOT NULL DEFAULT 0,          -- the member said: leave it out of FitOrFat
+        delete_requested INTEGER NOT NULL DEFAULT 0, -- delete it in Garmin on the next sync
+        seen_at TEXT NOT NULL,
+        UNIQUE (user_id, sample_pk)
+    );
+    CREATE INDEX garmin_weighins_user_time ON garmin_weighins (user_id, measured_at);
+    -- FitOrFat weigh-ins and Garmin: never send (skip), send on the next sync (requested), sent.
+    CREATE TABLE garmin_outbox (
+        weighin_id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        skip INTEGER NOT NULL DEFAULT 0,
+        requested INTEGER NOT NULL DEFAULT 0,
+        sent_at TEXT,
+        error TEXT
+    );
+    """,
 ]
 
 # Columns a weigh-in may have (besides id, user_id and the bookkeeping ones).
@@ -69,7 +114,7 @@ WEIGHIN_VALUES = (
     "bone_mass_kg", "visceral_fat", "bmr_kcal", "metabolic_age", "impedance", "impedance_low",
     "heart_rate", "body_score", "body_type",
 )
-SOURCES = ("s400", "s400_history", "ha_statistics", "manual", "import")
+SOURCES = ("s400", "s400_history", "ha_statistics", "manual", "import", "garmin")
 
 # Tables in the export, with the columns that make a row unique (used when importing).
 TABLES = {"weighins": ("user_id", "measured_at")}
@@ -106,6 +151,29 @@ class Store:
     def schema_version(self) -> int:
         with self.lock:
             return self.db.execute("PRAGMA user_version").fetchone()[0]
+
+    # Plain SQL for feature modules (garmin.py) that keep their own tables.
+
+    def rows(self, sql: str, args: tuple | list = ()) -> list[dict]:
+        with self.lock:
+            return [dict(row) for row in self.db.execute(sql, args).fetchall()]
+
+    def run(self, sql: str, args: tuple | list = ()) -> int:
+        """Run one statement; returns the number of rows it changed."""
+        with self.lock:
+            return self.db.execute(sql, args).rowcount
+
+    def run_many(self, statements: list[tuple[str, tuple | list]]) -> None:
+        """Several statements as one transaction."""
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                for sql, args in statements:
+                    self.db.execute(sql, args)
+            except sqlite3.Error:
+                self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
 
     def columns(self, table: str) -> list[str]:
         return [row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")]

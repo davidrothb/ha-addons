@@ -1,5 +1,5 @@
 name: FitOrFat
-version: "0.2.0"
+version: "0.3.0"
 slug: fitorfat
 description: Váha, kalorie a aktivity pro každého uživatele Home Assistantu
 url: https://github.com/davidrothb/ha-addons/tree/main/fitorfat
@@ -17,6 +17,8 @@ homeassistant_api: true
 hassio_api: true
 options:
   admins: []
+  debug: false
 schema:
   admins:
     - str
+  debug: bool

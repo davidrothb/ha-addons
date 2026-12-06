@@ -7,10 +7,15 @@ Home Assistant users and manage the settings on the add-on page; settings are ke
 /data/settings.json, the data itself in /data/fitorfat.db (see store.py).
 
 Weigh-ins come from the Xiaomi S400 integration (see scale.py): a websocket subscription to its
-event while the add-on runs, and the recorder history for what happened while it did not.
+event while the add-on runs, and the recorder history for what happened while it did not. Each
+member can connect their Garmin account (see garmin.py); weigh-ins then go both ways.
+
+Settings: every member edits their own profile and connections; admins manage the members,
+whose scale weigh-ins are whose, and backups.
 
 With --dev the server runs on a laptop with made-up users: the user comes from ?as=<name>,
-and POST /api/dev/event plays a scale event.
+POST /api/dev/event plays a scale event and Garmin is a stand-in (fake_garmin.py) unless
+--real-garmin is given.
 """
 
 import argparse
@@ -22,13 +27,16 @@ import signal
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import garmin
 import scale
+from garmin import GarminError
 from ha import TZ, WEBSOCKET_URL, keep_running, log, supervisor_call, websocket_commands
 from store import BackupError, Store
 
@@ -77,6 +85,10 @@ DEV_SCALE_PERSONS = [
 ]
 
 
+def data_dir_for(dev: bool) -> Path:
+    return HERE / "dev_data" if dev else Path("/data")
+
+
 def header_text(value: str) -> str:
     """Ingress sends names in UTF-8, http.server reads headers as Latin-1; undo that."""
     try:
@@ -92,6 +104,11 @@ def number_or_none(value, low: float, high: float, digits: int = 1) -> float | N
     except (TypeError, ValueError):
         return None
     return round(number, digits) if low <= number <= high else None
+
+
+# A member edits their own profile; the admin decides whose scale weigh-ins are whose.
+OWN_PROFILE_KEYS = ("sex", "birth_date", "height_cm", "goal_weight_kg")
+MAPPING_KEYS = ("person", "scale_person")
 
 
 def clean_profile(entry: dict) -> dict:
@@ -117,13 +134,15 @@ def clean_profile(entry: dict) -> dict:
 
 
 class App:
-    def __init__(self, dev: bool):
+    def __init__(self, dev: bool, real_garmin: bool = False, debug: bool = False):
         self.dev = dev
-        data_dir = HERE / "dev_data" if dev else Path("/data")
+        data_dir = data_dir_for(dev)
         data_dir.mkdir(exist_ok=True)
         self.settings_file = data_dir / "settings.json"
         options_file = data_dir / "options.json"
         self.options = json.loads(options_file.read_text()) if options_file.exists() else {}
+        if debug:
+            self.options["debug"] = True
         stored = json.loads(self.settings_file.read_text()) if self.settings_file.exists() else {}
         self.settings = json.loads(json.dumps(DEFAULT_SETTINGS)) | stored  # deep copy of defaults
         self.store = Store(data_dir / "fitorfat.db")
@@ -138,10 +157,12 @@ class App:
         self._users: tuple[float, list] = (0.0, [])
         self._persons: tuple[float, list] = (0.0, [])
         self._scale_persons: tuple[float, list] = (0.0, [])
+        self.garmin = garmin.Garmin(self, data_dir, fake=dev and not real_garmin)
 
     def startup(self) -> None:
         log(f"Databáze: schéma {self.store.schema_version()}, " +
             ", ".join(f"{t} {n}" for t, n in self.store.counts().items()) + ".")
+        self.garmin.log_startup()
         if self.dev:
             return
         try:
@@ -152,6 +173,12 @@ class App:
             self.check_admins()
         except (OSError, RuntimeError) as exc:
             log(f"Seznam uživatelů se nenačetl: {exc}")
+
+    def update_profile(self, user_id: str, values: dict, keys: tuple[str, ...]) -> None:
+        """Replace some keys of a member's profile (the rest stays); caller holds the lock."""
+        cleaned = clean_profile({k: values.get(k) for k in keys})
+        profile = {k: v for k, v in self.settings["profiles"].get(user_id, {}).items() if k not in keys}
+        self.settings["profiles"][user_id] = clean_profile(profile | cleaned)
 
     def save_settings(self) -> None:
         tmp = self.settings_file.with_suffix(".tmp")
@@ -325,6 +352,8 @@ class App:
             added = self.store.add_weighin(user_id, row, "s400")
             user = self.user(user_id) or {"name": user_id}
             log(f"Vážení {when}: {user['name']} {row['weight_kg']} kg" + ("" if added else " (už uložené)"))
+            if added:
+                self.garmin.poke(user_id)
             if by_entity and data.get("person"):
                 self.learn_scale_person(user_id, str(data["person"]))
         else:
@@ -429,6 +458,8 @@ class App:
                 result[user_id] = {"history": added}
                 if statistics:
                     result[user_id]["statistics"] = self.backfill_statistics(user_id, entities, now)
+                if result[user_id]["history"] or result[user_id].get("statistics"):
+                    self.garmin.poke(user_id)
             self.last_backfill = {"at": scale.utc_iso(time.time()), "result": result}
         if any(r.get("history") or r.get("statistics") for r in result.values()):
             self.bump()
@@ -555,13 +586,25 @@ class Handler(BaseHTTPRequestHandler):
         "/api/wait": ("get_wait", False),
         "/api/weight": ("get_weight", False),
         "/api/export": ("get_export", False),
+        "/api/profile": ("get_profile", False),
+        "/api/connections": ("get_connections", False),
+        "/api/connections/garmin/compare": ("get_garmin_compare", False),
         "/api/admin": ("get_admin", True),
         "/api/admin/export": ("get_export_all", True),
     }
     POST_ROUTES = {
         "/api/weight": ("post_weight", False),
         "/api/weight/delete": ("post_weight_delete", False),
-        "/api/admin/settings": ("post_settings", True),
+        "/api/profile": ("post_profile", False),
+        "/api/connections/garmin/login": ("post_garmin_login", False),
+        "/api/connections/garmin/verify": ("post_garmin_verify", False),
+        "/api/connections/garmin/disconnect": ("post_garmin_disconnect", False),
+        "/api/connections/garmin/options": ("post_garmin_options", False),
+        "/api/connections/garmin/sync": ("post_garmin_sync", False),
+        "/api/connections/garmin/act": ("post_garmin_act", False),
+        "/api/admin/members": ("post_members", True),
+        "/api/admin/mapping": ("post_mapping", True),
+        "/api/admin/garmin-library": ("post_garmin_library", True),
         "/api/admin/import": ("post_import", True),
         "/api/admin/assign": ("post_assign", True),
         "/api/admin/discard": ("post_discard", True),
@@ -601,7 +644,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(403, {"error": "Tohle může jen správce doplňku."})
                 return
             handler(user)
-        except BackupError as exc:
+        except (BackupError, GarminError) as exc:
             self.send_json(400, {"error": str(exc)})
         except ValueError:
             self.send_json(400, {"error": "Neplatný požadavek (JSON)."})
@@ -610,6 +653,9 @@ class Handler(BaseHTTPRequestHandler):
         except (urllib.error.URLError, OSError, RuntimeError) as exc:
             log(f"Chyba při komunikaci s Home Assistantem: {exc}")
             self.send_json(502, {"error": f"Home Assistant není dostupný: {exc}"})
+        except Exception as exc:  # noqa: BLE001 - a bug: the page gets an answer, the log the traceback
+            log(f"Neočekávaná chyba v {self.command} {self.route()}:\n" + garmin.redact(traceback.format_exc().rstrip()))
+            self.send_json(500, {"error": f"Neočekávaná chyba ({type(exc).__name__}), podrobnosti jsou v logu doplňku."})
 
     def member_only(self, user: dict) -> bool:
         if self.app.is_member(user["id"]):
@@ -636,6 +682,107 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_me(self, user: dict) -> None:
         self.send_json(200, {**user, "is_member": self.app.is_member(user["id"])})
+
+    # --- own settings: profile and connections ------------------------------------------
+
+    def get_profile(self, user: dict) -> None:
+        """The caller's profile, and (read only) whose scale weigh-ins are theirs."""
+        if not self.member_only(user):
+            return
+        app = self.app
+        profile = app.settings["profiles"].get(user["id"], {})
+        person_id = scale_name = ""
+        try:
+            person_id = app.person_of(user["id"])
+            found = app.scale_person_for(user["id"])
+            scale_name = found["name"] if found else ""
+        except (urllib.error.URLError, OSError, RuntimeError, ValueError) as exc:
+            log(f"Osoby pro profil se nenačetly: {exc}")
+        person = next((p for p in self.safe_persons() if p["entity_id"] == person_id), None)
+        self.send_json(200, {
+            "profile": {k: profile[k] for k in OWN_PROFILE_KEYS if k in profile},
+            "person": {"entity_id": person_id, "name": person["name"] if person else ""} if person_id else None,
+            "scale_person": "none" if profile.get("scale_person") == "none" else scale_name,
+            "counts": app.store.counts(user["id"]),
+        })
+
+    def safe_persons(self) -> list[dict]:
+        try:
+            return self.app.persons()
+        except (urllib.error.URLError, OSError, RuntimeError, ValueError):
+            return []
+
+    def post_profile(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        if not isinstance(body, dict):
+            raise ValueError
+        app = self.app
+        with app.lock:
+            app.update_profile(user["id"], body, OWN_PROFILE_KEYS)
+            app.save_settings()
+        log(f"{user['name']} uložil svůj profil.")
+        self.send_json(200, {"ok": True})
+
+    def get_connections(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        body = {"garmin": self.app.garmin.status(user["id"])}
+        if user["is_admin"]:
+            body["library"] = self.garmin_library_info()
+        self.send_json(200, body)
+
+    def post_garmin_login(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        result = self.app.garmin.login(user["id"], str(body.get("email") or ""), str(body.get("password") or ""))
+        self.send_json(200, {"mfa": bool(result.get("mfa"))})
+
+    def post_garmin_verify(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        self.app.garmin.verify(user["id"], str(self.read_json().get("code") or ""))
+        self.send_json(200, {"ok": True})
+
+    def post_garmin_disconnect(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        self.app.garmin.disconnect(user["id"])
+        self.send_json(200, {"ok": True})
+
+    def post_garmin_options(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        self.send_json(200, {"options": self.app.garmin.set_options(user["id"], body if isinstance(body, dict) else {})})
+
+    def post_garmin_sync(self, user: dict) -> None:
+        """Sync now (in the worker); {"full": true} compares the whole history."""
+        if not self.member_only(user):
+            return
+        if not self.app.garmin.connection(user["id"]):
+            raise GarminError("Garmin není připojený.")
+        self.app.garmin.retry_at.pop(user["id"], None)
+        self.app.garmin.poke(user["id"], full=bool(self.read_json().get("full")))
+        self.send_json(200, {"ok": True})
+
+    def get_garmin_compare(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        self.send_json(200, self.app.garmin.compare(user["id"]))
+
+    def post_garmin_act(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        ids = body.get("ids")
+        if not isinstance(ids, list):
+            raise ValueError
+        result = self.app.garmin.act(user["id"], str(body.get("action") or ""), ids)
+        log(f"{user['name']}: Garmin {body.get('action')} – {result['changed']} vážení.")
+        self.send_json(200, result)
 
     def get_wait(self, user: dict) -> None:
         """Long poll: answers {"v": version} once anything changed since ?v=, or after WAIT_SECONDS."""
@@ -687,6 +834,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(409, {"error": "V tenhle čas už vážení máš."})
             return
         log(f"{user['name']} zadal vážení ručně: {values['weight_kg']} kg.")
+        self.app.garmin.poke(user["id"])
         self.app.bump()
         self.send_json(200, {"ok": True})
 
@@ -703,6 +851,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.app.store.hide_weighin(user["id"], weighin_id):
             self.send_json(404, {"error": "Vážení nenalezeno."})
             return
+        self.app.garmin.weighin_deleted(user["id"], weighin_id)
         self.app.bump()
         self.send_json(200, {"ok": True})
 
@@ -764,6 +913,7 @@ class Handler(BaseHTTPRequestHandler):
                     "linked_person": next((p["entity_id"] for p in persons if p["user_id"] == user_id), ""),
                     "auto_scale_person": auto_scale(user_id),
                     "counts": app.store.counts(user_id),
+                    "connections": [c for c in (app.garmin.summary(user_id),) if c],
                 }
                 for user_id in members
             ],
@@ -777,17 +927,23 @@ class Handler(BaseHTTPRequestHandler):
             "admins_from_option": bool(app.admin_names()),
             "admins": [u["name"] for u in ha_users.values() if u["is_admin"]],
             "database": {"schema": app.store.schema_version(), "counts": app.store.counts()},
+            "garmin_library": self.garmin_library_info(),
         })
 
-    def post_settings(self, user: dict) -> None:
-        """Save members and their profiles: {"users": {user_id: profile}} in the page's order.
+    def garmin_library_info(self) -> dict:
+        """Installed and newest garminconnect (the newest is looked up in the background)."""
+        self.app.garmin.check_latest_soon(self.app.bump)
+        return self.app.garmin.library_info()
 
-        A removed member's profile is deleted (their data stays in the database). Members whose
-        Home Assistant account is gone may stay, so the admin can see and remove them.
+    def post_members(self, user: dict) -> None:
+        """Who uses FitOrFat: {"members": [user ids]} in the page's order.
+
+        A removed member keeps their profile, data and Garmin link (unused until added back, so a
+        removal by mistake loses nothing). Members whose Home Assistant account is gone may stay, so
+        the admin can see and remove them.
         """
-        body = self.read_json()
-        users = body.get("users")
-        if not isinstance(users, dict):
+        members = self.read_json().get("members")
+        if not isinstance(members, list):
             self.send_json(400, {"error": "Chybí seznam uživatelů."})
             return
         app = self.app
@@ -795,13 +951,44 @@ class Handler(BaseHTTPRequestHandler):
         with app.lock:
             settings = app.settings
             allowed = valid | set(settings["members"])
-            members = [m for m in users if m in allowed and isinstance(users[m], dict)]
+            members = list(dict.fromkeys(str(m) for m in members if str(m) in allowed))
             settings["members"] = members
-            settings["profiles"] = {m: clean_profile(users[m]) for m in members}
-            settings["learned_scale"] = {m: d for m, d in settings["learned_scale"].items() if m in members}
             app.save_settings()
-        log(f"{user['name']} uložil nastavení ({len(members)} uživatelů).")
+        log(f"{user['name']} uložil uživatele ({len(members)}).")
         self.send_json(200, {"ok": True})
+
+    def post_mapping(self, user: dict) -> None:
+        """Whose scale weigh-ins are whose: {"users": {user_id: {"person", "scale_person"}}}."""
+        users = self.read_json().get("users")
+        if not isinstance(users, dict):
+            self.send_json(400, {"error": "Chybí přiřazení."})
+            return
+        app = self.app
+        with app.lock:
+            for user_id, values in users.items():
+                if app.is_member(user_id) and isinstance(values, dict):
+                    app.update_profile(user_id, values, MAPPING_KEYS)
+            app.save_settings()
+        log(f"{user['name']} uložil přiřazení vážení z váhy.")
+        self.send_json(200, {"ok": True})
+
+    def post_garmin_library(self, user: dict) -> None:
+        """Install the newest garminconnect into /data and restart the add-on to use it."""
+        app = self.app
+        if app.dev:
+            self.send_json(400, {"error": "V dev režimu se knihovna neaktualizuje."})
+            return
+        log(f"{user['name']} aktualizuje knihovnu Garmin.")
+        version = app.garmin.update_library()
+        self.send_json(200, {"version": version, "restarting": True})
+
+        def restart() -> None:
+            time.sleep(2)
+            try:
+                supervisor_call("POST", "/addons/self/restart")
+            except (urllib.error.URLError, OSError, ValueError) as exc:
+                log(f"Restart doplňku se nepovedl, restartuj ho ručně: {exc}")
+        threading.Thread(target=restart, daemon=True).start()
 
     def post_assign(self, user: dict) -> None:
         """Give an unassigned weigh-in to a member: {"id", "user_id"}."""
@@ -818,6 +1005,8 @@ class Handler(BaseHTTPRequestHandler):
         added = app.store.add_weighin(target, values, "s400")
         name = (app.user(target) or {"name": target})["name"]
         log(f"{user['name']} přiřadil vážení {values['weight_kg']} kg uživateli {name}.")
+        if added:
+            app.garmin.poke(target)
         app.bump()
         self.send_json(200, {"ok": True, "duplicate": not added})
 
@@ -916,14 +1105,19 @@ def main() -> None:
     parser.add_argument("--dev", action="store_true", help="local run without Home Assistant")
     parser.add_argument("--host", default=None)
     parser.add_argument("--port", type=int, default=8099)
+    parser.add_argument("--real-garmin", action="store_true", help="dev mode with the real Garmin Connect")
+    parser.add_argument("--debug", action="store_true", help="log Garmin answers (the add-on option debug)")
     args = parser.parse_args()
+    if not args.dev:
+        garmin.use_updated_library(data_dir_for(False) / "pydeps")
 
     # The Supervisor stops the add-on with SIGTERM; exit without a traceback.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    app = App(dev=args.dev)
+    app = App(dev=args.dev, real_garmin=args.real_garmin, debug=args.debug)
     app.startup()
     if not args.dev:
         threading.Thread(target=keep_running(app.listen_loop), daemon=True).start()
+    threading.Thread(target=keep_running(app.garmin.loop), daemon=True).start()
     Handler.app = app
     host = args.host or ("127.0.0.1" if args.dev else "0.0.0.0")
     server = ThreadingHTTPServer((host, args.port), Handler)

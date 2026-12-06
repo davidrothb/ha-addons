@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0
+
+- **Garmin Connect:** každý uživatel si v Nastavení → Propojení připojí svůj účet e-mailem a heslem
+  (i s ověřovacím kódem). Ukládá se jen přístupový klíč od Garminu, heslo ne.
+- Vážení jdou oběma směry: nová vážení z váhy (i ruční) se posílají do Garminu s tělesným složením,
+  vážení, která se v Garminu objeví odjinud (váha Index, ruční zápis), se převezmou. Každých 30 minut
+  a po novém vážení hned. Vážení se párují, takže nic nejde dvakrát ani tam a zpátky.
+- **Srovnání s Garminem:** co je v obou, co chybí v Garminu, co chybí ve FitOrFat a co je smazané
+  tady, ale v Garminu zůstalo; u každého poslat, převzít, smazat v Garminu nebo skrýt, jednotlivě
+  i hromadně. Volitelně se smazání vážení promítne i do Garminu.
+- Knihovna pro Garmin (garminconnect) je vždy v nejnovější verzi; správce ji může aktualizovat i
+  z nastavení, když Garmin změní přihlašování.
+- **Nastavení pro každého:** každý uživatel má svůj **Profil** (pohlaví, datum narození, výška, cíl,
+  stažení svých dat) a **Propojení**. Správce má navíc **Uživatelé** (s přehledem, kdo má co
+  propojené), **Váha** (čí vážení jsou čí, osoba v HA i osoba na váze) a **Záloha**.
+- Odebraný uživatel přijde jen o přístup; profil a data zůstanou pro opětovné přidání.
+- **Log pro rychlé ladění:** po startu verze knihovny Garmin a stav propojení; u každé chyby co se
+  dělalo a původní chyba Garminu (HTTP stav, odpověď, u neznámých chyb traceback); souhrn úplné
+  synchronizace. E-maily a tokeny se z logu mažou. Nová volba `debug` vypisuje i celé odpovědi Garminu.
+- Neočekávaná chyba v synchronizaci nezastaví ostatní uživatele a ukáže se u propojení; chyba
+  ve stránce vrátí srozumitelnou hlášku a traceback jde do logu.
+- Když Garmin pošle vážení v nečekaném tvaru, synchronizace se zastaví místo toho, aby je brala
+  za smazaná.
+
 ## 0.2.0
 
 - Hlavní stránka má záložky **Váha**, **Jídelníček**, **Aktivity** a **Trenér** (zatím jen Váha je hotová).

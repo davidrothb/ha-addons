@@ -5,3 +5,8 @@ configuration:
       Uživatelská jména (přihlašovací jméno v Home Assistantu) těch, kdo uvidí ozubené kolečko
       s nastavením na stránce doplňku. Prázdné = všichni administrátoři Home Assistantu.
       Všechno ostatní se nastavuje tam.
+  debug:
+    name: Ladicí výpisy
+    description: >-
+      Vypisovat do logu i celé odpovědi Garminu a každou synchronizaci. Zapni jen při hledání
+      problému (v logu pak budou tvoje vážení), po změně restartuj doplněk.

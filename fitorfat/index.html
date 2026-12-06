@@ -141,6 +141,27 @@
   .unassigned:first-child { padding-top: 0; }
   .unassigned .actions { display: flex; gap: 8px; }
   .unassigned .actions select { flex: 1; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .card-head h3 { margin: 0; }
+  .pill { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .pill.on { color: var(--ok); border-color: currentColor; }
+  .pill.bad { color: var(--err); border-color: currentColor; }
+  .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+  .group { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+  .group h4 { margin: 0; font-size: 16px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .group h4 small { font-weight: 400; color: var(--muted); font-size: 14px; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .item:last-of-type { border-bottom: 0; }
+  .item .measure-main { flex: 1; min-width: 0; }
+  .item button { flex-shrink: 0; padding: 6px 10px; }
+  .counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; }
+  .count { background: var(--bg); border-radius: 10px; padding: 8px 12px; }
+  .count b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .count span { font-size: 13px; color: var(--muted); }
+  .soon { opacity: .75; }
+  .form > .secondary { justify-self: start; }
+  dl + .hint { margin-top: 8px; }
+  .user-info { font-size: 13px; color: var(--muted); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -160,9 +181,11 @@
     <button role="tab" data-tab="coach">Trenér</button>
   </nav>
   <nav id="settings-tabs" class="tabs" role="tablist" aria-label="Kategorie nastavení" hidden>
-    <button role="tab" data-tab="users">Uživatelé</button>
-    <button role="tab" data-tab="weight">Váha</button>
-    <button role="tab" data-tab="backup">Záloha</button>
+    <button role="tab" data-tab="profile" data-role="member">Profil</button>
+    <button role="tab" data-tab="connections" data-role="member">Propojení</button>
+    <button role="tab" data-tab="users" data-role="admin">Uživatelé</button>
+    <button role="tab" data-tab="weight" data-role="admin">Váha</button>
+    <button role="tab" data-tab="backup" data-role="admin">Záloha</button>
   </nav>
 </div>
 
@@ -238,11 +261,6 @@
         </div>
       </details>
     </section>
-    <section class="form">
-      <h3>Moje data</h3>
-      <p class="hint">Všechna tvoje data jako ZIP s CSV soubory (otevřeš v Excelu nebo Numbers).</p>
-      <a id="my-export" class="secondary" download>Stáhnout moje data</a>
-    </section>
   </div>
 
   <section data-panel="food" hidden>
@@ -262,18 +280,115 @@
 <main id="settings" hidden>
   <div id="settings-status" class="status err" role="status"></div>
 
-  <div data-panel="users" class="form" hidden>
+  <div data-panel="profile" class="form" hidden>
+    <section class="form">
+      <h3>Můj profil</h3>
+      <p class="hint">Výška, datum narození a pohlaví poslouží k výpočtu bazálního metabolismu, když ho váha
+        nepošle. Cílová váha se ukáže v grafu.</p>
+      <div class="row2">
+        <label class="field">Pohlaví
+          <select id="p-sex"><option value="">—</option><option value="male">Muž</option><option value="female">Žena</option></select>
+        </label>
+        <label class="field">Datum narození
+          <input id="p-birth" type="date">
+        </label>
+      </div>
+      <div class="row2">
+        <label class="field">Výška (cm)
+          <input id="p-height" type="number" min="100" max="250" step="1" inputmode="numeric">
+        </label>
+        <label class="field">Cílová váha (kg)
+          <input id="p-goal" type="number" min="30" max="300" step="0.1" inputmode="decimal">
+        </label>
+      </div>
+      <button id="p-save" class="primary">Uložit profil</button>
+      <div id="p-status" class="status" role="status"></div>
+    </section>
     <section>
+      <h3>Vážení z váhy</h3>
+      <dl id="p-scale"></dl>
+      <p class="hint">Komu patří vážení z váhy S400, nastavuje správce.</p>
+    </section>
+    <section class="form">
+      <h3>Moje data</h3>
+      <p class="hint">Všechna tvoje data jako ZIP s CSV soubory (otevřeš v Excelu nebo Numbers).</p>
+      <a id="my-export" class="secondary" download>Stáhnout moje data</a>
+    </section>
+  </div>
+
+  <div data-panel="connections" class="form" hidden>
+    <section class="form" id="garmin-card">
+      <div class="card-head"><h3>Garmin Connect</h3><span id="g-pill" class="pill">nepřipojeno</span></div>
+      <div id="g-missing" class="status err" hidden>Knihovna garminconnect není nainstalovaná, Garmin teď nejde připojit.</div>
+      <div id="g-login" class="form" hidden>
+        <p class="hint" id="g-login-hint">Vážení z FitOrFat se budou posílat do Garminu a vážení, která se v Garminu
+          objeví odjinud (váha Index, ruční zápis), se převezmou sem. Heslo se použije jen k přihlášení,
+          uloží se jen přístupový klíč, který vydá Garmin.</p>
+        <label class="field">E-mail k účtu Garmin
+          <input id="g-email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+        </label>
+        <label class="field">Heslo
+          <input id="g-password" type="password" autocomplete="current-password">
+        </label>
+        <button id="g-connect" class="primary">Připojit Garmin</button>
+      </div>
+      <div id="g-mfa" class="form" hidden>
+        <p class="hint">Garmin poslal ověřovací kód (e-mailem nebo do aplikace). Opiš ho sem.</p>
+        <label class="field">Ověřovací kód
+          <input id="g-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+        </label>
+        <div class="buttons">
+          <button id="g-verify" class="primary" style="flex:1">Ověřit</button>
+          <button id="g-mfa-cancel" class="secondary">Zpět</button>
+        </div>
+      </div>
+      <div id="g-connected" class="form" hidden>
+        <dl id="g-info"></dl>
+        <label class="check"><input type="checkbox" data-option="push">
+          <span>Posílat nová vážení do Garminu<br><span class="hint">vážení z váhy i ruční, od připojení</span></span></label>
+        <label class="check"><input type="checkbox" data-option="pull">
+          <span>Přebírat nová vážení z Garminu<br><span class="hint">ta, která do Garminu přijdou odjinud, od připojení</span></span></label>
+        <label class="check"><input type="checkbox" data-option="delete_remote">
+          <span>Když vážení tady smažu, smazat ho i v Garminu</span></label>
+        <div class="buttons">
+          <button id="g-sync" class="secondary">Synchronizovat teď</button>
+          <button id="g-disconnect" class="secondary">Odpojit</button>
+        </div>
+      </div>
+      <div id="g-status" class="status" role="status"></div>
+    </section>
+
+    <section id="g-compare" hidden>
+      <div class="card-head"><h3>Srovnání s Garminem</h3><button id="g-full" class="secondary">Porovnat znovu</button></div>
+      <p class="hint" id="g-compare-hint"></p>
+      <div class="counts" id="g-counts"></div>
+      <div id="g-groups"></div>
+      <div id="g-act-status" class="status" role="status"></div>
+    </section>
+
+    <section class="soon">
+      <div class="card-head"><h3>Strava</h3><span class="pill">připravujeme</span></div>
+      <p class="hint">Aktivity a kolik kalorií stály.</p>
+    </section>
+    <section class="soon">
+      <div class="card-head"><h3>Hevy</h3><span class="pill">připravujeme</span></div>
+      <p class="hint">Tréninky v posilovně.</p>
+    </section>
+  </div>
+
+  <div data-panel="users" class="form" hidden>
+    <section class="form">
       <h3>Uživatelé</h3>
-      <p class="hint">Kdo FitOrFat používá. Každý vidí jen svůj přehled. Osoba v HA určuje, čí vážení z váhy
-        S400 jsou jeho; automaticky je to osoba propojená s jeho účtem HA. Výška, datum narození a pohlaví
-        poslouží k výpočtu bazálního metabolismu, když ho váha nepošle.
-        Přidání a odebrání platí po uložení; odebráním se smaže profil, data zůstanou.</p>
+      <p class="hint">Kdo FitOrFat používá. Každý vidí jen svůj přehled a v nastavení si upraví svůj profil
+        a propojení. Přidání a odebrání platí po uložení. Odebraný uživatel přijde jen o přístup, jeho
+        data, profil i propojení zůstanou pro případ, že ho znovu přidáš.</p>
       <div id="users"></div>
       <div class="add-user">
         <select id="candidates" aria-label="Uživatel Home Assistantu k přidání"></select>
         <button id="add-user" class="secondary">Přidat</button>
       </div>
+      <button id="save-members" class="primary">Uložit uživatele</button>
+      <div id="members-status" class="status" role="status"></div>
     </section>
   </div>
 
@@ -285,11 +400,14 @@
         nebo když je od jeho osoby na váze. Po každém připojení doplněk dočte z historie HA vážení, která
         přišla, když neběžel.</p>
     </section>
-    <section>
-      <h3>Osoba na váze</h3>
-      <p class="hint">Podle ní se čte historie. Automaticky ta, jejíž jméno odpovídá osobě v HA nebo jménu
-        uživatele (nebo z níž už přišlo vážení pro jeho osobu).</p>
+    <section class="form">
+      <h3>Čí vážení jsou čí</h3>
+      <p class="hint"><b>Osoba v HA:</b> vážení z váhy pro tuhle osobu patří uživateli; automaticky je to osoba
+        propojená s jeho účtem HA. <b>Osoba na váze:</b> podle ní se čte historie; automaticky ta, jejíž
+        jméno odpovídá osobě v HA nebo jménu uživatele (nebo z níž už přišlo vážení pro jeho osobu).</p>
       <div id="scale-users"></div>
+      <button id="save-mapping" class="primary">Uložit přiřazení</button>
+      <div id="mapping-status" class="status" role="status"></div>
     </section>
     <section>
       <h3>Nepřiřazená vážení</h3>
@@ -310,15 +428,20 @@
     </section>
   </div>
 
-  <div class="save-bar" id="save-bar" hidden>
-    <button id="save" class="primary">Uložit</button>
-    <div id="save-status" class="status" role="status"></div>
-  </div>
-
   <section data-panel="users" hidden>
     <h3>Správci</h3>
     <p class="hint" id="admins-hint"></p>
     <p class="hint">Správci se mění v Nastavení → Doplňky → FitOrFat → Konfigurace.</p>
+  </section>
+
+  <section data-panel="users" class="form" hidden>
+    <h3>Knihovna Garmin</h3>
+    <dl id="lib-info"></dl>
+    <p class="hint">Garmin nemá veřejné API, FitOrFat používá knihovnu garminconnect. Když Garmin změní
+      přihlašování a připojení přestane fungovat, pomůže nejnovější verze. Aktualizace se nainstaluje do dat
+      doplňku a doplněk se restartuje.</p>
+    <button id="lib-update" class="secondary">Aktualizovat knihovnu</button>
+    <div id="lib-status" class="status" role="status"></div>
   </section>
 
   <div data-panel="backup" class="form" hidden>
@@ -389,14 +512,23 @@
   const toggle = $("settings-toggle");
   const tabsOf = (nav) => [...nav.querySelectorAll("[data-tab]")].map((b) => b.dataset.tab);
   const HOME_TABS = tabsOf($("home-tabs"));
-  const SETTINGS_TABS = tabsOf($("settings-tabs"));
   const IS_MEMBER = !$("home-tabs").hidden;
-  let settingsLoaded = false;
+  let IS_ADMIN = false;
+  let settingsLoaded = false; // the admin tabs' data (api/admin)
   let homeTab = null;
+  let settingsTab = null;
+
+  /** Settings tabs this user may open: their own (members) and the admin ones (admins). */
+  function settingsTabs() {
+    const nav = $("settings-tabs");
+    for (const b of nav.querySelectorAll("[data-tab]")) b.hidden = !(b.dataset.role === "admin" ? IS_ADMIN : IS_MEMBER);
+    return [...nav.querySelectorAll("[data-tab]")].filter((b) => !b.hidden).map((b) => b.dataset.tab);
+  }
 
   function render() {
     const [first, second] = location.hash.slice(1).split("/");
-    const inSettings = first === "settings" && !toggle.hidden;
+    const SETTINGS_TABS = settingsTabs();
+    const inSettings = first === "settings" && !toggle.hidden && SETTINGS_TABS.length > 0;
     const tab = inSettings ? (SETTINGS_TABS.includes(second) ? second : SETTINGS_TABS[0])
       : (HOME_TABS.includes(first) ? first : HOME_TABS[0]);
     $("home").hidden = inSettings;
@@ -413,13 +545,18 @@
     const nav = inSettings ? $("settings-tabs") : $("home-tabs");
     for (const button of nav.querySelectorAll("[data-tab]")) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
     for (const panel of view.querySelectorAll("[data-panel]")) panel.hidden = !IS_MEMBER && !inSettings || panel.dataset.panel !== tab;
-    $("save-bar").hidden = !inSettings || !["users", "weight"].includes(tab);
-    if (inSettings && !settingsLoaded) {
-      settingsLoaded = true;
-      loadSettings().catch((err) => {
-        settingsLoaded = false;
-        show($("settings-status"), "err", err.message);
-      });
+    settingsTab = inSettings ? tab : null;
+    if (inSettings) {
+      show($("settings-status"), "err", "");
+      if (tab === "profile") loadProfile();
+      if (tab === "connections") loadConnections();
+      if (["users", "weight", "backup"].includes(tab) && !settingsLoaded) {
+        settingsLoaded = true;
+        loadSettings().catch((err) => {
+          settingsLoaded = false;
+          show($("settings-status"), "err", err.message);
+        });
+      }
     }
     if (!inSettings) {
       homeTab = tab;
@@ -456,7 +593,7 @@
     { key: "heart_rate", label: "Tep", unit: "bpm", digits: 0 },
     { key: "body_score", label: "Skóre těla", unit: "", digits: 0 },
   ];
-  const SOURCE_NAMES = { s400: "váha", s400_history: "váha (z historie)", ha_statistics: "statistiky HA", manual: "ručně", import: "import" };
+  const SOURCE_NAMES = { s400: "váha", s400_history: "váha (z historie)", ha_statistics: "statistiky HA", manual: "ručně", import: "import", garmin: "Garmin" };
   const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem("fitorfat." + key)) ?? fallback; } catch { return fallback; } };
   const keep = (key, value) => { try { localStorage.setItem("fitorfat." + key, JSON.stringify(value)); } catch { /* private mode */ } };
   const state = {
@@ -830,18 +967,273 @@
       button.disabled = false;
     }
   });
-  $("my-export").href = "api/export" + location.search;
 
-  // --- settings: users ---------------------------------------------------------------
-  let persons = [];
-
+  // --- settings: own profile ---------------------------------------------------------------
   function field(label, input) {
     return el("label", { className: "field" }, label, input);
   }
 
-  function input(type, value, attrs = {}) {
-    return Object.assign(document.createElement("input"), { type, value: value ?? "" }, attrs);
+  function info(node, pairs) {
+    node.replaceChildren(...pairs.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: String(v) })]));
   }
+
+  async function loadProfile() {
+    try {
+      const data = await api("api/profile");
+      const p = data.profile;
+      $("p-sex").value = p.sex || "";
+      $("p-birth").value = p.birth_date || "";
+      $("p-birth").max = new Date().toISOString().slice(0, 10);
+      $("p-height").value = p.height_cm ?? "";
+      $("p-goal").value = p.goal_weight_kg ?? "";
+      info($("p-scale"), [
+        ["Osoba v HA", data.person ? (data.person.name || data.person.entity_id) : "žádná"],
+        ["Osoba na váze", data.scale_person === "none" ? "bez váhy" : (data.scale_person || "nenalezena")],
+        ["Vážení v databázi", data.counts.weighins || 0],
+      ]);
+    } catch (err) {
+      show($("settings-status"), "err", err.message);
+    }
+  }
+
+  $("p-save").addEventListener("click", async () => {
+    const button = $("p-save");
+    button.disabled = true;
+    try {
+      await post("api/profile", { sex: $("p-sex").value, birth_date: $("p-birth").value,
+        height_cm: $("p-height").value, goal_weight_kg: $("p-goal").value });
+      show($("p-status"), "ok", "Uloženo.");
+      await loadProfile();
+      if (IS_MEMBER) loadWeight();
+    } catch (err) {
+      show($("p-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("my-export").href = "api/export" + location.search;
+
+  // --- settings: connections (Garmin) ------------------------------------------------------
+  const garmin = { status: null, compare: null, shown: {} };
+  const SOURCE_TYPES = { INDEX_SCALE: "váha Index", MANUAL: "ručně v Garminu", FIT_FILE: "soubor", TACX: "Tacx" };
+  const timeAgo = (iso) => iso ? dateTime(new Date(iso)) : "zatím ne";
+
+  async function loadConnections() {
+    try {
+      const data = await api("api/connections");
+      garmin.status = data.garmin;
+      drawGarmin();
+      if (data.garmin.connected) await loadCompare();
+      else $("g-compare").hidden = true;
+      if (data.library) drawLibrary(data.library);
+    } catch (err) {
+      show($("g-status"), "err", err.message);
+    }
+  }
+
+  function drawGarmin() {
+    const g = garmin.status;
+    const pill = $("g-pill");
+    const needsLogin = g.connected && g.status === "needs_login";
+    pill.className = "pill" + (g.connected && !needsLogin && !g.last_error ? " on" : g.connected ? " bad" : "");
+    pill.textContent = !g.connected ? "nepřipojeno" : needsLogin ? "přihlas se znovu"
+      : g.syncing ? "synchronizuji…" : g.last_error ? "chyba" : "připojeno";
+    $("g-missing").hidden = g.available;
+    $("g-mfa").hidden = !g.mfa_pending;
+    $("g-login").hidden = !g.available || g.mfa_pending || (g.connected && !needsLogin);
+    $("g-login-hint").textContent = needsLogin
+      ? "Garmin přestal přihlášení přijímat (vypršelo, nebo se změnilo heslo). Přihlas se znovu, nastavení i propojená vážení zůstanou."
+      : "Vážení z FitOrFat se budou posílat do Garminu a vážení, která se v Garminu objeví odjinud (váha Index, ruční zápis), se převezmou sem. Heslo se použije jen k přihlášení, uloží se jen přístupový klíč, který vydá Garmin."
+      + (g.fake ? " (Dev: testovací Garmin – heslo „mfa“ chce kód 123456, „spatne“ je špatné heslo.)" : "");
+    $("g-connect").textContent = needsLogin ? "Přihlásit znovu" : "Připojit Garmin";
+    $("g-connected").hidden = !g.connected;
+    if (!g.connected) return;
+    const rows = [["Účet", g.account || "—"], ["Připojeno", timeAgo(g.connected_at)],
+      ["Synchronizace", g.syncing ? "právě běží…" : timeAgo(g.last_sync_at)]];
+    if (g.waiting) rows.push(["Čeká na odeslání", g.waiting]);
+    if (g.deleting) rows.push(["Čeká na smazání", g.deleting]);
+    if (g.last_error && !needsLogin) rows.push(["Chyba", g.last_error + (g.retry_at ? " (další pokus " + dateTime(new Date(g.retry_at)) + ")" : "")]);
+    info($("g-info"), rows);
+    for (const box of document.querySelectorAll("[data-option]")) box.checked = !!g.options[box.dataset.option];
+    $("g-sync").disabled = g.syncing || needsLogin;
+  }
+
+  async function garminCall(button, path, body, done) {
+    if (button) button.disabled = true;
+    show($("g-status"), "", button === $("g-connect") ? "Přihlašuji se ke Garminu, může to chvíli trvat…" : "");
+    try {
+      const result = await post(path, body);
+      if (done) done(result);
+      await loadConnections();
+    } catch (err) {
+      show($("g-status"), "err", err.message);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  $("g-connect").addEventListener("click", () => {
+    if (!$("g-email").value || !$("g-password").value) { show($("g-status"), "err", "Vyplň e-mail i heslo."); return; }
+    garminCall($("g-connect"), "api/connections/garmin/login", { email: $("g-email").value, password: $("g-password").value }, (r) => {
+      $("g-password").value = "";
+      show($("g-status"), "ok", r.mfa ? "" : "Připojeno. Načítám vážení z Garminu…");
+      if (r.mfa) setTimeout(() => $("g-code").focus(), 50);
+    });
+  });
+  $("g-password").addEventListener("keydown", (e) => { if (e.key === "Enter") $("g-connect").click(); });
+  $("g-verify").addEventListener("click", () => {
+    garminCall($("g-verify"), "api/connections/garmin/verify", { code: $("g-code").value }, () => {
+      $("g-code").value = "";
+      show($("g-status"), "ok", "Připojeno. Načítám vážení z Garminu…");
+    });
+  });
+  $("g-code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("g-verify").click(); });
+  $("g-mfa-cancel").addEventListener("click", () => {
+    garmin.status.mfa_pending = false;
+    drawGarmin();
+  });
+  $("g-sync").addEventListener("click", () => garminCall($("g-sync"), "api/connections/garmin/sync", {},
+    () => show($("g-status"), "ok", "Synchronizace spuštěna.")));
+  $("g-full").addEventListener("click", () => garminCall($("g-full"), "api/connections/garmin/sync", { full: true },
+    () => show($("g-act-status"), "ok", "Čtu celou historii z Garminu…")));
+  $("g-disconnect").addEventListener("click", () => {
+    if (!confirm("Odpojit Garmin? Vážení zůstanou tady i v Garminu, jen se přestanou synchronizovat.")) return;
+    garminCall($("g-disconnect"), "api/connections/garmin/disconnect", {}, () => show($("g-status"), "ok", "Odpojeno."));
+  });
+  for (const box of document.querySelectorAll("[data-option]")) {
+    box.addEventListener("change", () => garminCall(null, "api/connections/garmin/options", { [box.dataset.option]: box.checked },
+      () => show($("g-status"), "ok", "Uloženo.")));
+  }
+
+  async function loadCompare() {
+    const data = await api("api/connections/garmin/compare");
+    garmin.compare = data;
+    drawCompare();
+  }
+
+  function weighinText(w) {
+    const parts = [dateTime(new Date(w.measured_at))];
+    if (w.fat_percent != null) parts.push("tuk " + fmt(w.fat_percent) + " %");
+    if (w.source) parts.push(SOURCE_NAMES[w.source] || w.source);
+    if (w.source_type) parts.push(SOURCE_TYPES[w.source_type] || w.source_type);
+    if (w.sent_at && !w.requested) parts.push("odesláno " + dateTime(new Date(w.sent_at)) + ", Garmin ho zatím neukazuje");
+    if (w.requested) parts.push("čeká na odeslání");
+    if (w.delete_requested) parts.push("čeká na smazání");
+    if (w.error) parts.push("chyba: " + w.error);
+    return el("div", { className: "measure-main" },
+      el("div", { className: "measure-value", textContent: fmt(w.weight_kg) + " kg" }),
+      el("div", { className: "measure-extra", textContent: parts.join(" · ") }));
+  }
+
+  async function act(action, ids, button, question) {
+    if (!ids.length || (question && !confirm(question))) return;
+    if (button) button.disabled = true;
+    try {
+      const r = await post("api/connections/garmin/act", { action, ids });
+      show($("g-act-status"), "ok", ACT_DONE[action](r.changed));
+      await loadConnections();
+    } catch (err) {
+      show($("g-act-status"), "err", err.message);
+      if (button) button.disabled = false;
+    }
+  }
+  const ACT_DONE = {
+    send: (n) => "Do Garminu se pošle: " + n + ".",
+    dont_send: (n) => "Nebude se posílat: " + n + ".",
+    send_again: (n) => "Znovu nabízeno: " + n + ".",
+    take: (n) => "Převzato: " + n + ".",
+    ignore: (n) => "Skryto: " + n + ".",
+    unignore: (n) => "Znovu nabízeno: " + n + ".",
+    delete_remote: (n) => "V Garminu se smaže: " + n + ".",
+    keep_remote: (n) => "V Garminu zůstane: " + n + ".",
+  };
+
+  /** One group of the comparison: heading with a bulk button, rows with their own buttons. */
+  function group(key, title, rows, rowButtons, bulk) {
+    const box = el("div", { className: "group" });
+    const head = el("h4", {}, el("span", { textContent: title }), el("small", { textContent: String(rows.length) }));
+    box.append(head);
+    if (!rows.length) return null;
+    const limit = garmin.shown[key] || 5;
+    for (const w of rows.slice(0, limit)) {
+      const item = el("div", { className: "item" }, weighinText(w));
+      for (const [label, action, question] of rowButtons) {
+        const b = el("button", { className: "secondary", textContent: label });
+        b.addEventListener("click", () => act(action, [w.id], b, question && question(w)));
+        item.append(b);
+      }
+      box.append(item);
+    }
+    const buttons = el("div", { className: "buttons" });
+    if (rows.length > limit) {
+      const more = el("button", { className: "secondary", textContent: "Zobrazit všechna (" + rows.length + ")" });
+      more.addEventListener("click", () => { garmin.shown[key] = rows.length; drawCompare(); });
+      buttons.append(more);
+    }
+    if (bulk && rows.length > 1) {
+      const [label, action, question] = bulk;
+      const b = el("button", { className: "secondary", textContent: label + " (" + rows.length + ")" });
+      b.addEventListener("click", () => act(action, rows.map((w) => w.id), b, question && question(rows.length)));
+      buttons.append(b);
+    }
+    if (buttons.childElementCount) box.append(buttons);
+    return box;
+  }
+
+  function drawCompare() {
+    const c = garmin.compare;
+    const section = $("g-compare");
+    section.hidden = !garmin.status || !garmin.status.connected;
+    if (section.hidden) return;
+    if (!c.ready) {
+      $("g-compare-hint").textContent = garmin.status.syncing ? "Načítám vážení z Garminu…" : "Srovnání bude po první synchronizaci.";
+      $("g-counts").replaceChildren();
+      $("g-groups").replaceChildren();
+      return;
+    }
+    $("g-compare-hint").textContent = "Vážení od " + dateShort(new Date(c.mirror_from)) + " podle poslední synchronizace ("
+      + timeAgo(garmin.status.last_sync_at) + "). Rozhodni, co s rozdíly; nová vážení se synchronizují sama podle voleb výše.";
+    const count = (n, label) => el("div", { className: "count" }, el("b", { textContent: String(n) }), el("span", { textContent: label }));
+    $("g-counts").replaceChildren(count(c.both, "v obou"), count(c.only_local.length, "chybí v Garminu"),
+      count(c.only_garmin.length, "chybí ve FitOrFat"), count(c.deleted_here.length, "smazané tady, v Garminu jsou"));
+    const hiddenRows = [...c.only_local_skipped.map((w) => ({ ...w, kind: "local" })),
+      ...c.only_garmin_ignored.map((w) => ({ ...w, kind: "garmin" })), ...c.deleted_here_kept.map((w) => ({ ...w, kind: "kept" }))];
+    const groups = [
+      group("local", "Chybí v Garminu", c.only_local, [["Poslat", "send"], ["Neposílat", "dont_send"]],
+        ["Poslat všechna", "send", (n) => "Poslat do Garminu " + n + " vážení?"]),
+      group("garmin", "Chybí ve FitOrFat", c.only_garmin, [["Převzít", "take"], ["Skrýt", "ignore"]],
+        ["Převzít všechna", "take", (n) => "Převzít z Garminu " + n + " vážení?"]),
+      group("deleted", "Smazané ve FitOrFat, v Garminu zůstala", c.deleted_here,
+        [["Smazat v Garminu", "delete_remote", (w) => "Smazat v Garminu vážení " + fmt(w.weight_kg) + " kg z " + dateTime(new Date(w.measured_at)) + "?"],
+          ["Nechat", "keep_remote"]],
+        ["Smazat všechna v Garminu", "delete_remote", (n) => "Smazat v Garminu " + n + " vážení? Nejde to vrátit."]),
+    ].filter(Boolean);
+    if (hiddenRows.length) {
+      const box = el("details", { className: "group fold" }, el("summary", { textContent: "Skrytá a neposílaná (" + hiddenRows.length + ")" }));
+      for (const w of hiddenRows.slice(0, garmin.shown.hidden || 10)) {
+        const b = el("button", { className: "secondary", textContent: "Znovu nabízet" });
+        b.addEventListener("click", () => act(w.kind === "local" ? "send_again" : "unignore", [w.id], b));
+        const label = { local: "neposílá se do Garminu", garmin: "nepřebírá se", kept: "v Garminu zůstává" }[w.kind];
+        const text = weighinText(w);
+        text.lastChild.textContent += " · " + label;
+        box.append(el("div", { className: "item" }, text, b));
+      }
+      if (hiddenRows.length > (garmin.shown.hidden || 10)) {
+        const more = el("button", { className: "secondary", textContent: "Zobrazit všechna" });
+        more.addEventListener("click", () => { garmin.shown.hidden = hiddenRows.length; drawCompare(); });
+        box.append(more);
+      }
+      box.open = garmin.hiddenOpen || false;
+      box.addEventListener("toggle", () => { garmin.hiddenOpen = box.open; });
+      groups.push(box);
+    }
+    if (!groups.length) groups.push(el("p", { className: "hint", textContent: "Obě strany sedí, nic nechybí." }));
+    $("g-groups").replaceChildren(...groups);
+  }
+
+  // --- settings: users (admin) ------------------------------------------------------------------
+  let persons = [];
+  const SEX_NAMES = { male: "muž", female: "žena" };
 
   function userRow(user) {
     const profile = user.profile || {};
@@ -855,33 +1247,19 @@
       row.remove();
       if (!user.missing) addCandidate({ id: user.id, name: user.name });
     });
-
-    const person = document.createElement("select");
-    person.dataset.key = "person";
-    const linked = persons.find((p) => p.user_id === user.id);
-    person.append(new Option(linked ? "Automaticky: " + linked.name + " (" + linked.entity_id + ")"
-      : "Automaticky (s účtem není propojená žádná osoba)", ""));
-    for (const p of persons) person.append(new Option(p.name + " (" + p.entity_id + ")", p.entity_id));
-    if (profile.person && !persons.some((p) => p.entity_id === profile.person)) {
-      person.append(new Option(profile.person + " (v HA není)", profile.person));
+    row.append(el("div", { className: "user-head" }, name, remove));
+    if (!user.counts) {
+      row.append(el("div", { className: "user-info", textContent: "Přibude po uložení." }));
+      return row;
     }
-    person.value = profile.person || "";
-
-    const sex = document.createElement("select");
-    sex.dataset.key = "sex";
-    sex.append(new Option("—", ""), new Option("Muž", "male"), new Option("Žena", "female"));
-    sex.value = profile.sex || "";
-    const birth = input("date", profile.birth_date, { max: new Date().toISOString().slice(0, 10) });
-    birth.dataset.key = "birth_date";
-    const height = input("number", profile.height_cm, { min: 100, max: 250, step: 1, inputMode: "numeric" });
-    height.dataset.key = "height_cm";
-    const goal = input("number", profile.goal_weight_kg, { min: 30, max: 300, step: 0.1, inputMode: "decimal" });
-    goal.dataset.key = "goal_weight_kg";
-
-    row.append(el("div", { className: "user-head" }, name, remove), field("Osoba v HA (vážení z váhy)", person),
-      el("div", { className: "row2" }, field("Pohlaví", sex), field("Datum narození", birth)),
-      el("div", { className: "row2" }, field("Výška (cm)", height), field("Cílová váha (kg)", goal)));
-    if (user.counts) row.append(el("p", { className: "hint", textContent: "Vážení v databázi: " + (user.counts.weighins || 0) }));
+    const about = [SEX_NAMES[profile.sex], profile.height_cm && profile.height_cm + " cm",
+      profile.goal_weight_kg && "cíl " + fmt(profile.goal_weight_kg) + " kg"].filter(Boolean);
+    const links = (user.connections || []).map((c) => "Garmin" + (c.account ? " (" + c.account + ")" : "") + " – "
+      + (c.status === "needs_login" ? "musí se přihlásit znovu" : c.last_error ? "chyba: " + c.last_error
+        : "připojeno, synchronizace " + timeAgo(c.last_sync_at)));
+    row.append(el("div", { className: "user-info", textContent: "Vážení: " + (user.counts.weighins || 0)
+      + " · profil: " + (about.join(", ") || "nevyplněný") }),
+    el("div", { className: "user-info", textContent: "Propojení: " + (links.join("; ") || "žádné") }));
     return row;
   }
 
@@ -909,23 +1287,50 @@
     refreshCandidates();
   });
 
-  $("save").addEventListener("click", async () => {
-    const button = $("save");
+  async function saveWith(button, status, path, body) {
     button.disabled = true;
-    const users = {};
-    for (const row of document.querySelectorAll("#users .user")) {
-      users[row.dataset.user] = Object.fromEntries([...row.querySelectorAll("[data-key]")].map((n) => [n.dataset.key, n.value]));
-    }
-    for (const select of document.querySelectorAll("#scale-users select")) {
-      if (users[select.dataset.user]) users[select.dataset.user].scale_person = select.value;
-    }
     try {
-      await post("api/admin/settings", { users });
-      show($("save-status"), "ok", "Uloženo.");
+      await post(path, body);
+      show(status, "ok", "Uloženo.");
       await loadSettings();
     } catch (err) {
-      show($("save-status"), "err", err.message);
+      show(status, "err", err.message);
     } finally {
+      button.disabled = false;
+    }
+  }
+
+  $("save-members").addEventListener("click", () => saveWith($("save-members"), $("members-status"), "api/admin/members",
+    { members: [...document.querySelectorAll("#users .user")].map((row) => row.dataset.user) }));
+
+  $("save-mapping").addEventListener("click", () => {
+    const users = {};
+    for (const select of document.querySelectorAll("#scale-users select")) {
+      (users[select.dataset.user] ||= {})[select.dataset.key] = select.value;
+    }
+    saveWith($("save-mapping"), $("mapping-status"), "api/admin/mapping", { users });
+  });
+
+  function drawLibrary(lib) {
+    const rows = [["Verze", lib.fake ? "testovací (dev)" : lib.installed || "není nainstalovaná"]];
+    if (lib.latest) rows.push(["Nejnovější", lib.latest]);
+    if (lib.updated && lib.updated !== lib.installed) rows.push(["Nainstalovaná aktualizace", lib.updated + " (po restartu)"]);
+    info($("lib-info"), rows);
+    const button = $("lib-update");
+    button.disabled = lib.fake || lib.updating;
+    button.textContent = lib.latest && lib.installed === lib.latest ? "Přeinstalovat knihovnu" : "Aktualizovat knihovnu";
+  }
+
+  $("lib-update").addEventListener("click", async () => {
+    if (!confirm("Nainstalovat nejnovější knihovnu garminconnect a restartovat doplněk?")) return;
+    const button = $("lib-update");
+    button.disabled = true;
+    show($("lib-status"), "", "Instaluji, může to pár minut trvat…");
+    try {
+      const r = await post("api/admin/garmin-library", {});
+      show($("lib-status"), "ok", "Nainstalována verze " + r.version + ". Doplněk se restartuje, za chvíli obnov stránku.");
+    } catch (err) {
+      show($("lib-status"), "err", err.message);
       button.disabled = false;
     }
   });
@@ -942,15 +1347,29 @@
     $("listener-info").replaceChildren(...info.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
 
     $("scale-users").replaceChildren(...data.members.map((m) => {
+      const profile = m.profile || {};
+      const person = document.createElement("select");
+      person.dataset.user = m.id;
+      person.dataset.key = "person";
+      const linked = persons.find((p) => p.user_id === m.id);
+      person.append(new Option(linked ? "Automaticky: " + linked.name + " (" + linked.entity_id + ")"
+        : "Automaticky (s účtem není propojená žádná osoba)", ""));
+      for (const p of persons) person.append(new Option(p.name + " (" + p.entity_id + ")", p.entity_id));
+      if (profile.person && !persons.some((p) => p.entity_id === profile.person)) {
+        person.append(new Option(profile.person + " (v HA není)", profile.person));
+      }
+      person.value = profile.person || "";
       const select = document.createElement("select");
       select.dataset.user = m.id;
+      select.dataset.key = "scale_person";
       select.append(new Option(m.auto_scale_person ? "Automaticky: " + m.auto_scale_person : "Automaticky (nenalezena)", ""));
       for (const p of data.scale_persons) select.append(new Option(p.name, p.device_id));
       select.append(new Option("Bez váhy", "none"));
-      const chosen = (m.profile || {}).scale_person || "";
+      const chosen = profile.scale_person || "";
       if (chosen && ![...select.options].some((o) => o.value === chosen)) select.append(new Option("(už na váze není)", chosen));
       select.value = chosen;
-      return el("div", { className: "user" }, field(m.name, select));
+      return el("div", { className: "user" }, el("div", { className: "user-name", textContent: m.name }),
+        el("div", { className: "row2" }, field("Osoba v HA", person), field("Osoba na váze", select)));
     }));
     if (!data.members.length) $("scale-users").append(el("p", { className: "hint", textContent: "Nejdřív přidej uživatele." }));
 
@@ -1019,9 +1438,9 @@
       ? "Podle volby admins: " + admins + "."
       : "Volba admins je prázdná, takže správci jsou všichni administrátoři Home Assistantu: " + admins + ".";
     drawScaleSettings(data);
-    const info = [["Verze schématu", data.database.schema],
-      ...Object.entries(data.database.counts).map(([t, n]) => [TABLE_NAMES[t] || t, n])];
-    $("db-info").replaceChildren(...info.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: String(v) })]));
+    drawLibrary(data.garmin_library);
+    info($("db-info"), [["Verze schématu", data.database.schema],
+      ...Object.entries(data.database.counts).map(([t, n]) => [TABLE_NAMES[t] || t, n])]);
   }
 
   // --- settings: backup ----------------------------------------------------------------
@@ -1112,7 +1531,8 @@
         const { v } = await response.json();
         if (seen !== -1 && v !== seen) {
           if (IS_MEMBER) loadWeight();
-          if (settingsLoaded && !$("settings").hidden) loadSettings().catch(() => {});
+          if (settingsLoaded && ["users", "weight", "backup"].includes(settingsTab)) loadSettings().catch(() => {});
+          if (settingsTab === "connections") loadConnections();
         }
         seen = v;
       } catch {
@@ -1123,8 +1543,10 @@
 
   // --- start --------------------------------------------------------------------------
   setupFilters();
+  toggle.hidden = !IS_MEMBER;
   api("api/me").then((me) => {
-    toggle.hidden = !me.is_admin;
+    IS_ADMIN = me.is_admin;
+    toggle.hidden = !(IS_MEMBER || IS_ADMIN);
     render();
   }).catch(() => render());
   render();

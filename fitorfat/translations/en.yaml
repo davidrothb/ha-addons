@@ -4,3 +4,8 @@ configuration:
     description: >-
       Home Assistant usernames who get the settings gear on the add-on page. Empty = all Home Assistant admins.
       Everything else is configured on the add-on page.
+  debug:
+    name: Debug output
+    description: >-
+      Also log Garmin's full answers and every sync. Turn on only to track down a problem (the log
+      will then hold your weigh-ins); restart the add-on after changing it.
