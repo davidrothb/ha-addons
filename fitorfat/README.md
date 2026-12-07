@@ -17,7 +17,7 @@ V konfiguraci doplňku jsou dvě volby:
 | Volba | Popis |
 | --- | --- |
 | `admins` | Uživatelská jména správců doplňku (přihlašovací jméno v HA, funguje i zobrazované jméno). Prázdné = všichni administrátoři HA. Jméno, které neodpovídá žádnému uživateli, doplněk vypíše do logu. |
-| `debug` | Ladicí výpisy: do logu jdou i celé odpovědi Garminu a každá synchronizace. Jen pro hledání problému (v logu pak budou vážení), po změně restartovat. |
+| `debug` | Ladicí výpisy: do logu jdou i odpovědi Garminu a každá synchronizace. Jen pro hledání problému (v logu pak budou vážení a kalorie; jména, polohy, IP adresy a ID účtů se skryjí), po změně restartovat. |
 
 Do postranního panelu se doplněk přidá přepínačem **Zobrazit v postranním panelu** na kartě Informace.
 
@@ -28,8 +28,10 @@ správci navíc ty společné:
 
 - **Profil** (každý sám sobě): pohlaví, datum narození a výška (pro výpočet bazálního metabolismu,
   když ho váha nepošle) a cílová váha. S připojeným Garminem je doplní tlačítko **Načíst z Garminu**
-  (pohlaví, datum narození, výška; uloží se až tlačítkem Uložit profil). Pod tím, která osoba v HA a osoba na váze jsou jeho (mění
-  správce), a **Stáhnout moje data**.
+  (pohlaví, datum narození, výška; uloží se až tlačítkem Uložit profil). **Oznámení po vážení:** výběr
+  telefonu (aplikace Home Assistant, `notify.mobile_app_…`, případně jiná služba `notify`), na který
+  přijde oznámení po každém novém vážení, viz níže; **Vyzkoušet** pošle zkušební. Pod tím, která osoba
+  v HA a osoba na váze jsou jeho (mění správce), a **Stáhnout moje data**.
 - **Propojení** (každý sám sobě): Garmin Connect, viz níže. Strava a Hevy přibudou.
 - **Uživatelé** (správce): kdo FitOrFat používá. Přidávají se výběrem z uživatelů HA a ukládají se
   podle ID uživatele HA, takže přejmenování propojení nerozbije. U každého je vidět počet vážení,
@@ -58,6 +60,12 @@ jen v senzorech. Proto doplněk při každém připojení k HA projde historii s
 Tlačítko **Starší vážení ze statistik** projde dlouhodobé hodinové statistiky (HA je drží napořád)
 a přidá vážení starší než první uložené. U nich je čas jen na hodinu a dvě vážení po sobě se stejnou
 váhou splynou v jedno. Totéž vážení se nikdy neuloží dvakrát (klíč je uživatel a čas vážení).
+
+**Oznámení po vážení:** kdo si v profilu vybral telefon, dostane po každém novém vážení z váhy, které
+se uloží k němu, oznámení: váha, tuk a změna od posledního vážení (např. „Zváženo: 78,0 kg – Tuk
+20,4 % · −0,2 kg od 6. 12.“). Novější oznámení nahradí starší a klepnutí otevře FitOrFat. Vážení
+doplněná z historie, ručně přidaná a nepřiřazená oznámení neposílají. Když se oznámení nepošle
+(telefon z HA zmizel), je to v logu.
 
 **Záložka Váha** na hlavní stránce:
 
@@ -132,7 +140,9 @@ Všechno podstatné je v logu doplňku (karta Log), i bez volby `debug`:
   nic nebralo za smazané) a do logu jde struktura odpovědi bez hodnot.
 
 E-maily, tokeny a hesla se z logu vymazávají, takže se dá vložit do hlášení chyby. Volba `debug`
-přidá celé odpovědi Garminu a každou synchronizaci. Ty už obsahují vážení. Častá řešení:
+přidá odpovědi Garminu a každou synchronizaci. Ty už obsahují vážení a kalorie; jména, ID účtu a
+zařízení, profilové fotky, GPS polohy, názvy aktivit (Garmin je pojmenovává podle místa), datum
+narození a IP adresa jsou v nich nahrazené `<skryto>`. Častá řešení:
 přihlásit se znovu (Garmin zneplatnil přihlášení), **Aktualizovat knihovnu** v záložce Uživatelé
 (Garmin změnil přihlašování), po blokaci počkat hodinu.
 

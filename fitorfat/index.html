@@ -61,6 +61,8 @@
   .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .form h3 { margin: 0; }
   .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .with-button { display: flex; gap: 8px; }
+  .with-button select { flex: 1; min-width: 0; }
   .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   select, input:not([type="checkbox"]) {
     width: 100%; padding: 8px; border-radius: 8px; font: inherit; font-size: 15px;
@@ -369,6 +371,14 @@
           <input id="p-goal" type="number" min="30" max="300" step="0.1" inputmode="decimal">
         </label>
       </div>
+      <label class="field">Oznámení po vážení
+        <span class="with-button">
+          <select id="p-notify"><option value="">Neposílat</option></select>
+          <button id="p-notify-test" class="secondary" type="button" disabled>Vyzkoušet</button>
+        </span>
+      </label>
+      <p class="hint">Když se zvážíš a vážení se uloží k tobě, přijde na vybraný telefon oznámení s váhou,
+        tukem a změnou od minula. Telefony jsou ty s aplikací Home Assistant.</p>
       <button id="p-save" class="primary">Uložit profil</button>
       <div id="p-status" class="status" role="status"></div>
     </section>
@@ -1253,6 +1263,7 @@
       $("p-birth").max = new Date().toISOString().slice(0, 10);
       $("p-height").value = p.height_cm ?? "";
       $("p-goal").value = p.goal_weight_kg ?? "";
+      fillNotify(data.notify_services || [], p.notify || "");
       api("api/connections").then((c) => { $("p-garmin").hidden = c.garmin?.status !== "connected"; }).catch(() => {});
       info($("p-scale"), [
         ["Osoba v HA", data.person ? (data.person.name || data.person.entity_id) : "žádná"],
@@ -1264,12 +1275,42 @@
     }
   }
 
+  // Phones (companion app) first, then other notify services; a saved one that is gone stays visible.
+  function fillNotify(services, chosen) {
+    const select = $("p-notify");
+    const option = (s) => el("option", { value: s.service, textContent: s.name });
+    const phones = services.filter((s) => s.phone), other = services.filter((s) => !s.phone);
+    const groups = [];
+    if (phones.length) groups.push(el("optgroup", { label: "Telefony" }, ...phones.map(option)));
+    if (other.length) groups.push(el("optgroup", { label: "Jiné služby notify" }, ...other.map(option)));
+    const lost = chosen && !services.some((s) => s.service === chosen)
+      ? [el("option", { value: chosen, textContent: chosen + " (v HA už není)" })] : [];
+    select.replaceChildren(el("option", { value: "", textContent: "Neposílat" }), ...lost, ...groups);
+    select.value = chosen;
+    $("p-notify-test").disabled = !select.value || lost.length > 0 && select.value === chosen;
+  }
+  $("p-notify").addEventListener("change", () => {
+    $("p-notify-test").disabled = !$("p-notify").value || $("p-notify").selectedOptions[0]?.textContent.endsWith("(v HA už není)");
+  });
+  $("p-notify-test").addEventListener("click", async () => {
+    const button = $("p-notify-test");
+    button.disabled = true;
+    try {
+      await post("api/notify/test", { service: $("p-notify").value });
+      show($("p-status"), "ok", "Zkušební oznámení odesláno. Nepřišlo? Zkontroluj oznámení aplikace Home Assistant v telefonu.");
+    } catch (err) {
+      show($("p-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $("p-save").addEventListener("click", async () => {
     const button = $("p-save");
     button.disabled = true;
     try {
       await post("api/profile", { sex: $("p-sex").value, birth_date: $("p-birth").value,
-        height_cm: $("p-height").value, goal_weight_kg: $("p-goal").value });
+        height_cm: $("p-height").value, goal_weight_kg: $("p-goal").value, notify: $("p-notify").value });
       show($("p-status"), "ok", "Uloženo.");
       await loadProfile();
       if (IS_MEMBER) loadWeight();

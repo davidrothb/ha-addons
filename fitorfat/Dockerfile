@@ -6,6 +6,6 @@ FROM python:3.13-slim
 RUN pip install --no-cache-dir websocket-client==1.8.0 tzdata garminconnect
 
 ENV PYTHONUNBUFFERED=1
-COPY app.py ha.py scale.py store.py garmin.py activities.py index.html /app/
+COPY app.py ha.py scale.py store.py garmin.py activities.py notify.py index.html /app/
 
 CMD ["python3", "/app/app.py"]

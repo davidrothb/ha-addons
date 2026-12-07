@@ -630,7 +630,7 @@ class Garmin:
             parsed = parse_weighins(answer)
             if self.debug:
                 log(f"Garmin [debug]: get_weigh_ins {days} -> {len(parsed)} vážení; odpověď: "
-                    + redact(json.dumps(answer, ensure_ascii=False, default=str)[:4000]))
+                    + debug_json(answer, 4000))
             if not samples and has_weights(answer):
                 log(f"Garmin: odpověď na vážení {days} má nečekaný tvar, synchronizace stojí. Tvar: {shape(answer)}")
                 raise GarminError("Garmin poslal vážení v nečekaném tvaru. Synchronizace stojí, aby se nic "
@@ -750,7 +750,7 @@ class Garmin:
                 answer = client.add_body_composition(**values)
                 if self.debug:
                     log(f"Garmin [debug]: add_body_composition {values} -> "
-                        + json.dumps(getattr(answer, "text", answer), ensure_ascii=False, default=str)[:2000])
+                        + debug_json(getattr(answer, "text", answer), 2000))
                 problem = upload_problem(answer)
                 if problem:
                     raise GarminError(f"Garmin vážení nepřijal: {problem}")
@@ -837,7 +837,7 @@ class Garmin:
                 self.app.bump()
             raise error
         if self.debug:
-            log("Garmin [debug]: get_user_profile -> " + redact(json.dumps(answer, ensure_ascii=False, default=str)[:3000]))
+            log("Garmin [debug]: get_user_profile -> " + debug_json(answer, 3000))
         found = parse_profile(answer)
         if not found:
             log(f"Garmin: v profilu {self.name(user_id)} z Garminu nic nebylo. Tvar: {shape(answer)}")
@@ -1025,6 +1025,34 @@ def local_time(value: str | None) -> str:
 def redact(text: str) -> str:
     """A log line without e-mail addresses, tokens or passwords (logs get pasted into issues)."""
     return SECRET_RE.sub(r"\1\2***", EMAIL_RE.sub("<e-mail>", text))
+
+
+# Keys of Garmin answers that say who and where someone is: hidden in debug dumps (names, account
+# ids, profile pictures, GPS positions, activity names (Garmin names them after the place), the uploader's IP, birth date, device ids). userRoles is
+# only long noise. Matched case-insensitively against the whole key.
+PRIVATE_KEY_RE = re.compile(
+    r"(?i)(.*(latitude|longitude|location|activityname|fullname|displayname|profileimage|ipaddress|birthdate|uuid).*"
+    r"|owner.*|userprofileid|userid|userdailysummaryid|profileid|id|deviceid|userroles|lat|lon|lng|polyline)")
+
+
+def scrub(value):
+    """A copy of a Garmin answer with the private keys' values replaced by '<skryto>'."""
+    if isinstance(value, dict):
+        return {k: "<skryto>" if PRIVATE_KEY_RE.fullmatch(str(k)) and v is not None else scrub(v)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [scrub(v) for v in value]
+    return value
+
+
+def debug_json(value, limit: int) -> str:
+    """A Garmin answer for a debug line: private keys hidden, secrets redacted, at most limit chars."""
+    if isinstance(value, (str, bytes)):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return redact(str(value)[:limit])
+    return redact(json.dumps(scrub(value), ensure_ascii=False, default=str)[:limit])
 
 
 def describe_exception(exc: Exception) -> str:

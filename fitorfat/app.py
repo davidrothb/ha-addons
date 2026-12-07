@@ -36,6 +36,7 @@ from pathlib import Path
 
 import activities
 import garmin
+import notify
 import scale
 from garmin import GarminError
 from ha import TZ, WEBSOCKET_URL, keep_running, log, supervisor_call, websocket_commands
@@ -108,7 +109,7 @@ def number_or_none(value, low: float, high: float, digits: int = 1) -> float | N
 
 
 # A member edits their own profile; the admin decides whose scale weigh-ins are whose.
-OWN_PROFILE_KEYS = ("sex", "birth_date", "height_cm", "goal_weight_kg")
+OWN_PROFILE_KEYS = ("sex", "birth_date", "height_cm", "goal_weight_kg", "notify")
 MAPPING_KEYS = ("person", "scale_person")
 
 
@@ -121,6 +122,7 @@ def clean_profile(entry: dict) -> dict:
         birth = ""
     person = str(entry.get("person") or "").strip()
     scale_person = str(entry.get("scale_person") or "").strip()
+    service = str(entry.get("notify") or "").strip().removeprefix("notify.")
     profile = {
         # person.* entity whose weigh-ins are this member's; "" = the person linked to the HA user
         "person": person if person.startswith("person.") else "",
@@ -130,6 +132,8 @@ def clean_profile(entry: dict) -> dict:
         "birth_date": birth,
         "height_cm": number_or_none(entry.get("height_cm"), 100, 250),
         "goal_weight_kg": number_or_none(entry.get("goal_weight_kg"), 30, 300),
+        # notify service for a notification after each new weigh-in from the scale; "" = none
+        "notify": service if notify.SERVICE_RE.fullmatch(service) else "",
     }
     return {k: v for k, v in profile.items() if v not in ("", None)}
 
@@ -159,6 +163,7 @@ class App:
         self._persons: tuple[float, list] = (0.0, [])
         self._scale_persons: tuple[float, list] = (0.0, [])
         self.garmin = garmin.Garmin(self, data_dir, fake=dev and not real_garmin)
+        self.notifier = notify.Notifier(self)
 
     def startup(self) -> None:
         log(f"Databáze: schéma {self.store.schema_version()}, " +
@@ -167,7 +172,9 @@ class App:
         if self.dev:
             return
         try:
-            self.version = supervisor_call("GET", "/addons/self/info")["data"]["version"]
+            info = supervisor_call("GET", "/addons/self/info")["data"]
+            self.version = info["version"]
+            self.notifier.panel_url = f"/hassio/ingress/{info['slug']}"
         except (urllib.error.URLError, KeyError, ValueError, OSError) as exc:
             log(f"Verzi doplňku se nepodařilo zjistit: {exc}")
         try:
@@ -355,6 +362,7 @@ class App:
             log(f"Vážení {when}: {user['name']} {row['weight_kg']} kg" + ("" if added else " (už uložené)"))
             if added:
                 self.garmin.poke(user_id)
+                self.notifier.weighin(user_id, row)
             if by_entity and data.get("person"):
                 self.learn_scale_person(user_id, str(data["person"]))
         else:
@@ -512,6 +520,7 @@ class App:
                 if source != target:
                     profile.pop("person", None)
                     profile.pop("scale_person", None)
+                    profile.pop("notify", None)
                 self.settings["profiles"][target] = profile
         return added
 
@@ -599,6 +608,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/weight": ("post_weight", False),
         "/api/weight/delete": ("post_weight_delete", False),
         "/api/profile": ("post_profile", False),
+        "/api/notify/test": ("post_notify_test", False),
         "/api/connections/garmin/login": ("post_garmin_login", False),
         "/api/connections/garmin/verify": ("post_garmin_verify", False),
         "/api/connections/garmin/disconnect": ("post_garmin_disconnect", False),
@@ -707,7 +717,32 @@ class Handler(BaseHTTPRequestHandler):
             "person": {"entity_id": person_id, "name": person["name"] if person else ""} if person_id else None,
             "scale_person": "none" if profile.get("scale_person") == "none" else scale_name,
             "counts": app.store.counts(user["id"]),
+            "notify_services": self.safe_notify_services(),
         })
+
+    def safe_notify_services(self) -> list[dict]:
+        try:
+            return self.app.notifier.services()
+        except (urllib.error.URLError, OSError, RuntimeError, ValueError) as exc:
+            log(f"Služby pro oznámení se nenačetly: {exc}")
+            return []
+
+    def post_notify_test(self, user: dict) -> None:
+        """A test notification to the service picked in the form (not necessarily saved yet)."""
+        if not self.member_only(user):
+            return
+        service = str(self.read_json().get("service") or "").removeprefix("notify.")
+        if service not in {s["service"] for s in self.safe_notify_services()}:
+            self.send_json(400, {"error": "Tahle služba pro oznámení v Home Assistantu není."})
+            return
+        try:
+            self.app.notifier.send(service, "FitOrFat: zkušební oznámení", "Takhle přijde oznámení po vážení.")
+        except (OSError, RuntimeError, ValueError) as exc:
+            log(f"Zkušební oznámení pro {user['name']} (notify.{service}) se neposlalo: {exc}")
+            self.send_json(502, {"error": f"Oznámení se neposlalo: {exc}"})
+            return
+        log(f"{user['name']} poslal zkušební oznámení na notify.{service}.")
+        self.send_json(200, {"ok": True})
 
     def safe_persons(self) -> list[dict]:
         try:

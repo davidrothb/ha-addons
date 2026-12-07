@@ -172,10 +172,9 @@ def sync_garmin(g, user_id: str, client, conn: dict, full: bool) -> dict:
     except Exception as exc:  # noqa: BLE001
         raise g.translate(exc, user_id, f"načtení aktivit {days}") from None
     if g.debug:
-        from garmin import redact
+        from garmin import debug_json
         log(f"Garmin [debug]: get_activities_by_date {days} -> {len(answer) if isinstance(answer, list) else '?'} "
-            "položek; první: " + redact(json.dumps(answer[:1] if isinstance(answer, list) else answer,
-                                                 ensure_ascii=False, default=str)[:3000]))
+            "položek; první: " + debug_json(answer[:1] if isinstance(answer, list) else answer, 3000))
     found = parse_garmin_activities(answer)
     if not isinstance(answer, list) or len(found) < len(answer):
         from garmin import GarminError, shape
@@ -227,9 +226,8 @@ def sync_garmin(g, user_id: str, client, conn: dict, full: bool) -> dict:
                 raise error from None
             continue  # a day without data: Garmin answers with an error, the rest still counts
         if g.debug and i == 0:
-            from garmin import redact
-            log("Garmin [debug]: get_user_summary " + day.isoformat() + " -> "
-                + redact(json.dumps(summary, ensure_ascii=False, default=str)[:3000]))
+            from garmin import debug_json
+            log("Garmin [debug]: get_user_summary " + day.isoformat() + " -> " + debug_json(summary, 3000))
         values = parse_garmin_day(summary)
         store.run(
             "INSERT INTO daily_activity (user_id, source, date, active_kcal, total_kcal, bmr_kcal, steps, step_goal, "

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1
+
+- **Oznámení po vážení:** v profilu si každý vybere telefon (aplikace Home Assistant) nebo jinou službu
+  `notify`. Po novém vážení z váhy, které se uloží k němu, přijde oznámení s váhou, tukem a změnou od
+  posledního vážení; klepnutí otevře FitOrFat. Tlačítko **Vyzkoušet** pošle zkušební oznámení.
+- Ladicí výpisy (`debug`) skrývají v odpovědích Garminu osobní údaje: jména, ID účtu a zařízení,
+  profilové fotky, GPS polohy, názvy aktivit, datum narození a IP adresu. Odpadl i dlouhý seznam
+  oprávnění účtu, takže se do výpisu vejde víc užitečného.
+
 ## 0.4.0
 
 - **Aktivity z Garminu:** záložka Aktivity ukazuje aktivity s aktivními kaloriemi (bez bazálního
