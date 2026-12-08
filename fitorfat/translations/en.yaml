@@ -4,6 +4,12 @@ configuration:
     description: >-
       Home Assistant usernames who get the settings gear on the add-on page. Empty = all Home Assistant admins.
       Everything else is configured on the add-on page.
+  anthropic_api_key:
+    name: Claude API key
+    description: >-
+      A key from the Claude Console (console.anthropic.com → API keys) for recognising food from
+      photos and descriptions. Billed by usage, separately from a Claude Pro subscription. Empty =
+      food can only be logged by hand and from the library.
   debug:
     name: Debug output
     description: >-

@@ -10,6 +10,7 @@ The schema grows by appending to MIGRATIONS; PRAGMA user_version says how many h
 import csv
 import io
 import json
+import re
 import sqlite3
 import threading
 import zipfile
@@ -148,6 +149,69 @@ MIGRATIONS = [
     );
     ALTER TABLE connections ADD COLUMN activities_from TEXT;
     """,
+    # 5: food (see food.py). The library is the household's, shared by all members; favourites and
+    # the log are each member's own. Nutrition is always for one portion; a log entry keeps its own
+    # copy (a snapshot), so editing the library never changes what was eaten. Rows link by uid, which
+    # stays the same in an export and import, unlike id.
+    """
+    CREATE TABLE foods (
+        id INTEGER PRIMARY KEY,
+        uid TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL,            -- who added it
+        name TEXT NOT NULL,               -- in Czech
+        name_zh TEXT,                     -- as on the package or the menu
+        brand TEXT,                       -- 7-Eleven, the stall, the restaurant...
+        serving TEXT,                     -- one portion in words: "1 balení (220 g)"
+        serving_g REAL,
+        kcal REAL NOT NULL,
+        protein_g REAL,
+        fat_g REAL,
+        carbs_g REAL,
+        sugar_g REAL,
+        fiber_g REAL,
+        sodium_mg REAL,
+        source TEXT NOT NULL,             -- label | estimate | manual
+        photo TEXT,                       -- file in /data/photos
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    CREATE TABLE food_favorites (
+        user_id TEXT NOT NULL,
+        food_uid TEXT NOT NULL,
+        PRIMARY KEY (user_id, food_uid)
+    );
+    CREATE TABLE food_log (
+        id INTEGER PRIMARY KEY,
+        uid TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL,
+        eaten_at TEXT NOT NULL,           -- ISO 8601, UTC
+        local_date TEXT NOT NULL,         -- the day it counts for
+        meal TEXT NOT NULL,               -- breakfast | lunch | dinner | snack
+        food_uid TEXT,                    -- the library item it came from, if any
+        name TEXT NOT NULL,
+        name_zh TEXT,
+        brand TEXT,
+        serving TEXT,
+        serving_g REAL,
+        amount REAL NOT NULL,             -- portions eaten
+        kcal REAL NOT NULL,               -- this and the rest: one portion
+        protein_g REAL,
+        fat_g REAL,
+        carbs_g REAL,
+        sugar_g REAL,
+        fiber_g REAL,
+        sodium_mg REAL,
+        kcal_low REAL,                    -- an estimate's range for one portion
+        kcal_high REAL,
+        source TEXT NOT NULL,             -- label | estimate | manual | library
+        confidence TEXT,                  -- an estimate's: high | medium | low
+        photo TEXT,
+        note TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX food_log_user_date ON food_log (user_id, local_date);
+    """,
 ]
 
 # Columns a weigh-in may have (besides id, user_id and the bookkeeping ones).
@@ -158,8 +222,17 @@ WEIGHIN_VALUES = (
 )
 SOURCES = ("s400", "s400_history", "ha_statistics", "manual", "import", "garmin")
 
-# Tables in the export, with the columns that make a row unique (used when importing).
-TABLES = {"weighins": ("user_id", "measured_at")}
+# Tables in the export, with the columns that make a row unique (used when importing). Each has a
+# user_id: a member's own export takes their rows (in foods, the items they added).
+TABLES = {
+    "weighins": ("user_id", "measured_at"),
+    "foods": ("uid",),
+    "food_favorites": ("user_id", "food_uid"),
+    "food_log": ("uid",),
+}
+# Tables whose photo column names a file in the photos folder (exported along with the rows).
+PHOTO_TABLES = ("foods", "food_log")
+PHOTO_NAME = re.compile(r"[0-9a-f]{32}\.jpg")
 EXPORT_FORMAT = 1
 
 
@@ -326,9 +399,21 @@ class Store:
         writer.writerows(tuple(row) for row in rows)
         return out.getvalue()
 
+    def photo_names(self, user_id: str | None = None) -> set[str]:
+        """Photo files the rows name (all users or one)."""
+        names: set[str] = set()
+        with self.lock:
+            for table in PHOTO_TABLES:
+                query, args = f"SELECT DISTINCT photo FROM {table} WHERE photo IS NOT NULL", ()
+                if user_id is not None:
+                    query, args = query + " AND user_id = ?", (user_id,)
+                names |= {row[0] for row in self.db.execute(query, args)}
+        return {n for n in names if PHOTO_NAME.fullmatch(n)}
+
     def export_zip(self, settings: dict, app_version: str, user_id: str | None = None,
-                   user_names: dict[str, str] | None = None) -> bytes:
-        """A ZIP with manifest.json, one CSV per table and (whole export only) settings.json.
+                   user_names: dict[str, str] | None = None, photos_dir: Path | None = None) -> bytes:
+        """A ZIP with manifest.json, one CSV per table, the photos the rows name (photos/) and
+        (whole export only) settings.json.
 
         user_names ({user_id: name}) goes into the manifest: another Home Assistant has other user
         ids, and the names are what lets the import map the backup's users to its own.
@@ -349,6 +434,10 @@ class Store:
             for table in TABLES:
                 # utf-8-sig: Excel then opens Czech and Chinese text correctly
                 archive.writestr(f"{table}.csv", self.table_csv(table, user_id).encode("utf-8-sig"))
+            if photos_dir is not None:
+                for name in sorted(self.photo_names(user_id)):
+                    if (photos_dir / name).is_file():  # JPEGs: storing, not compressing again
+                        archive.write(photos_dir / name, f"photos/{name}", compress_type=zipfile.ZIP_STORED)
             if user_id is None:
                 archive.writestr("settings.json", json.dumps(settings, ensure_ascii=False, indent=2))
         return buffer.getvalue()
@@ -366,9 +455,11 @@ class Store:
             raise BackupError("Záloha je z novější verze doplňku; nejdřív doplněk aktualizuj.")
         return manifest, archive
 
-    def import_zip(self, data: bytes, dry_run: bool = False, user_map: dict[str, str] | None = None) -> dict:
+    def import_zip(self, data: bytes, dry_run: bool = False, user_map: dict[str, str] | None = None,
+                   photos_dir: Path | None = None) -> dict:
         """Merge an export: rows whose natural key exists are skipped. Returns counts per table
-        and {"users": {backup user id: rows}}.
+        and {"users": {backup user id: rows}}. Photos the backup has go to photos_dir unless a file
+        of that name is there already (names are random, so the same name is the same photo).
 
         user_map ({backup user id: user id here}) moves each user's rows to another id; rows of a
         user the map leaves out (or maps to "") are not imported. Without a map ids stay as they are.
@@ -421,6 +512,16 @@ class Store:
                     raise
                 raise BackupError(f"Import se nepovedl: {exc}") from exc
             self.db.execute("ROLLBACK" if dry_run else "COMMIT")
+        if photos_dir is not None and not dry_run:
+            photos_dir.mkdir(parents=True, exist_ok=True)
+            added_photos = 0
+            wanted = self.photo_names()  # only photos of rows that are here now (not of left-out users)
+            for name in archive.namelist():
+                base = name.removeprefix("photos/")
+                if name.startswith("photos/") and base in wanted and not (photos_dir / base).exists():
+                    (photos_dir / base).write_bytes(archive.read(name))
+                    added_photos += 1
+            result["photos"] = {"added": added_photos, "skipped": 0, "excluded": 0}
         settings = None
         if "settings.json" in archive.namelist():
             try:

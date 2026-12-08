@@ -5,6 +5,12 @@ configuration:
       Uživatelská jména (přihlašovací jméno v Home Assistantu) těch, kdo uvidí ozubené kolečko
       s nastavením na stránce doplňku. Prázdné = všichni administrátoři Home Assistantu.
       Všechno ostatní se nastavuje tam.
+  anthropic_api_key:
+    name: API klíč Claude
+    description: >-
+      Klíč z Claude Console (console.anthropic.com → API keys) pro rozpoznávání jídla z fotek
+      a popisu. Platí se zvlášť podle spotřeby, předplatné Claude Pro ho nezahrnuje. Prázdné =
+      jídlo jde zapisovat jen ručně a z knihovny.
   debug:
     name: Ladicí výpisy
     description: >-

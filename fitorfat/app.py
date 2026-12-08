@@ -8,7 +8,8 @@ Home Assistant users and manage the settings on the add-on page; settings are ke
 
 Weigh-ins come from the Xiaomi S400 integration (see scale.py): a websocket subscription to its
 event while the add-on runs, and the recorder history for what happened while it did not. Each
-member can connect their Garmin account (see garmin.py); weigh-ins then go both ways.
+member can connect their Garmin account (see garmin.py); weigh-ins then go both ways. Food is in
+food.py: the household's library, each member's log, and Claude reading photos and text.
 
 Settings: every member edits their own profile and connections; admins manage the members,
 whose scale weigh-ins are whose, and backups.
@@ -35,9 +36,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import activities
+import food
 import garmin
 import notify
 import scale
+from food import FoodError
 from garmin import GarminError
 from ha import TZ, WEBSOCKET_URL, keep_running, log, supervisor_call, websocket_commands
 from store import BackupError, Store
@@ -48,7 +51,7 @@ PAGE = HERE / "index.html"
 ADMIN_GROUP = "system-admin"
 CACHE_SECONDS = 60
 BALANCE_DAYS = 28  # the energy balance looks at the last four weeks
-MAX_UPLOAD = 200 * 1024 * 1024  # an imported backup ZIP (photos will make them bigger later)
+MAX_UPLOAD = 500 * 1024 * 1024  # an imported backup ZIP, food photos included
 WAIT_SECONDS = 25  # how long /api/wait holds a request open when nothing changes
 SEXES = ("male", "female")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -167,11 +170,14 @@ class App:
         self._scale_persons: tuple[float, list] = (0.0, [])
         self.garmin = garmin.Garmin(self, data_dir, fake=dev and not real_garmin)
         self.notifier = notify.Notifier(self)
+        self.food = food.Food(self, data_dir)
 
     def startup(self) -> None:
         log(f"Databáze: schéma {self.store.schema_version()}, " +
             ", ".join(f"{t} {n}" for t, n in self.store.counts().items()) + ".")
         self.garmin.log_startup()
+        self.food.log_startup()
+        threading.Thread(target=self.food.cleanup, daemon=True).start()
         if self.dev:
             return
         try:
@@ -599,6 +605,8 @@ class Handler(BaseHTTPRequestHandler):
         "/api/wait": ("get_wait", False),
         "/api/weight": ("get_weight", False),
         "/api/activities": ("get_activities", False),
+        "/api/food": ("get_food", False),
+        "/api/foods": ("get_foods", False),
         "/api/export": ("get_export", False),
         "/api/profile": ("get_profile", False),
         "/api/connections": ("get_connections", False),
@@ -612,6 +620,14 @@ class Handler(BaseHTTPRequestHandler):
         "/api/weight/delete": ("post_weight_delete", False),
         "/api/profile": ("post_profile", False),
         "/api/notify/test": ("post_notify_test", False),
+        "/api/photo": ("post_photo", False),
+        "/api/food/analyze": ("post_food_analyze", False),
+        "/api/food/log": ("post_food_log", False),
+        "/api/food/log/update": ("post_food_update", False),
+        "/api/food/log/delete": ("post_food_delete", False),
+        "/api/foods/save": ("post_foods_save", False),
+        "/api/foods/delete": ("post_foods_delete", False),
+        "/api/foods/favorite": ("post_foods_favorite", False),
         "/api/connections/garmin/login": ("post_garmin_login", False),
         "/api/connections/garmin/verify": ("post_garmin_verify", False),
         "/api/connections/garmin/disconnect": ("post_garmin_disconnect", False),
@@ -636,6 +652,8 @@ class Handler(BaseHTTPRequestHandler):
         elif route in self.GET_ROUTES:
             name, admin = self.GET_ROUTES[route]
             self.guarded(getattr(self, name), admin=admin)
+        elif route.startswith("/api/photo/"):
+            self.guarded(self.get_photo)
         else:
             self.send_error(404)
 
@@ -660,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(403, {"error": "Tohle může jen správce doplňku."})
                 return
             handler(user)
-        except (BackupError, GarminError) as exc:
+        except (BackupError, GarminError, FoodError) as exc:
             self.send_json(400, {"error": str(exc)})
         except ValueError:
             self.send_json(400, {"error": "Neplatný požadavek (JSON)."})
@@ -824,6 +842,108 @@ class Handler(BaseHTTPRequestHandler):
         body["garmin"]["enabled"] = bool(g.get("connected") and g["options"].get("activities"))
         self.send_json(200, body)
 
+    # --- food ----------------------------------------------------------------------------
+
+    def get_food(self, user: dict) -> None:
+        """The Jídelníček tab: the caller's log since ?from= (a day; default the last 30 days)."""
+        if not self.member_only(user):
+            return
+        since = self.query().get("from", "")
+        if not DATE_RE.fullmatch(since):
+            since = (datetime.now(TZ).date() - timedelta(days=30)).isoformat()
+        self.send_json(200, self.app.food.for_page(user["id"], since))
+
+    def get_foods(self, user: dict) -> None:
+        """The household's food library, with the caller's favourites."""
+        if not self.member_only(user):
+            return
+        self.send_json(200, self.app.food.library(user["id"]))
+
+    def get_photo(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        data = self.app.food.photo(self.route().removeprefix("/api/photo/"))
+        if data is None:
+            self.send_json(404, {"error": "Fotka není."})
+            return
+        # names are random and a file never changes: the browser may keep it
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def post_photo(self, user: dict) -> None:
+        """A photo (JPEG body) for analysing, logging or the library; answers its name."""
+        if not self.member_only(user):
+            return
+        self.send_json(200, {"photo": self.app.food.save_photo(self.read_body())})
+
+    def post_food_analyze(self, user: dict) -> None:
+        """{"photos": [names], "text"}: what Claude sees in them, for the member to check."""
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        photos = body.get("photos") or []
+        if not isinstance(photos, list):
+            raise ValueError
+        self.send_json(200, self.app.food.analyze(user, photos, str(body.get("text") or "")))
+
+    def post_food_log(self, user: dict) -> None:
+        """{"eaten_at", "meal", "items": [...]}: log checked items."""
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        count = self.app.food.log_items(user, body.get("eaten_at"), str(body.get("meal") or ""), body.get("items"))
+        self.app.bump()
+        self.send_json(200, {"logged": count})
+
+    def post_food_update(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        self.app.food.update_entry(user, self.read_json())
+        self.app.bump()
+        self.send_json(200, {"ok": True})
+
+    def post_food_delete(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        self.app.food.delete_entry(user, int(self.read_json().get("id") or 0))
+        self.app.bump()
+        self.send_json(200, {"ok": True})
+
+    def post_foods_save(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        if not isinstance(body, dict):
+            raise ValueError
+        row = self.app.food.save_food(user, body)
+        self.app.bump()
+        self.send_json(200, {"food": row})
+
+    def post_foods_delete(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        self.app.food.delete_food(user, int(self.read_json().get("id") or 0))
+        self.app.bump()
+        self.send_json(200, {"ok": True})
+
+    def post_foods_favorite(self, user: dict) -> None:
+        if not self.member_only(user):
+            return
+        body = self.read_json()
+        uid = str(body.get("uid") or "")
+        if not self.app.store.rows("SELECT 1 FROM foods WHERE uid = ?", (uid,)):
+            raise FoodError("Jídlo v knihovně už není.")
+        self.app.food.set_favorite(user["id"], uid, bool(body.get("favorite")))
+        self.app.bump()
+        self.send_json(200, {"ok": True})
+
     def get_garmin_profile(self, user: dict) -> None:
         if not self.member_only(user):
             return
@@ -866,6 +986,8 @@ class Handler(BaseHTTPRequestHandler):
             "height_cm": profile.get("height_cm"),
             # the days' calories for the energy balance (the last BALANCE_DAYS before today count)
             "days": activities.days_for(app.store, user["id"], (today - timedelta(days=BALANCE_DAYS + 7)).isoformat()),
+            # {day: kcal} logged, to compare with the intake the weight says
+            "food_days": app.food.daily_kcal(user["id"], (today - timedelta(days=BALANCE_DAYS + 7)).isoformat()),
             "today": today.isoformat(),
             "v": app.data_version,
         })
@@ -928,13 +1050,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.member_only(user):
             return
         data = self.app.store.export_zip({}, self.app.version, user_id=user["id"],
-                                         user_names={user["id"]: user["name"]})
+                                         user_names={user["id"]: user["name"]}, photos_dir=self.app.food.photos)
         self.send_zip(data, f"fitorfat-{date.today()}-moje.zip")
 
     def get_export_all(self, user: dict) -> None:
         app = self.app
         names = {u["id"]: u["name"] for u in app.users()}
-        data = app.store.export_zip(app.settings, app.version, user_names=names)
+        data = app.store.export_zip(app.settings, app.version, user_names=names, photos_dir=app.food.photos)
         log(f"{user['name']} stáhl zálohu všech dat.")
         self.send_zip(data, f"fitorfat-{date.today()}.zip")
 
@@ -1122,7 +1244,7 @@ class Handler(BaseHTTPRequestHandler):
             if unknown:
                 self.send_json(400, {"error": "Uživatel, kterému mají data patřit, v Home Assistantu není."})
                 return
-        result = app.store.import_zip(data, dry_run=dry, user_map=user_map)
+        result = app.store.import_zip(data, dry_run=dry, user_map=user_map, photos_dir=app.food.photos)
         added_members = 0
         if not dry:
             with app.lock:

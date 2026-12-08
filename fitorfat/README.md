@@ -6,17 +6,18 @@ Panel vidí všichni uživatelé Home Assistantu a každý v něm má svůj pře
 pozná sám: Home Assistant mu přes Ingress předává ID a jméno přihlášeného uživatele.
 
 Hotové: váha z váhy Xiaomi S400 (integrace [ha-xiaomi-s400](https://github.com/snelstim/ha-xiaomi-s400))
-, synchronizace vážení s Garmin Connect a aktivity s kaloriemi z Garminu. Plán: jídlo a kalorické
-tabulky včetně rozpoznání jídla z fotky přes Claude, aktivity i ze Stravy, tréninky z Hevy a později
-LLM trenér.
+, synchronizace vážení s Garmin Connect, aktivity s kaloriemi z Garminu a jídelníček s knihovnou jídel
+a rozpoznáním jídla z fotky a popisu přes Claude. Plán: aktivity i ze Stravy, tréninky z Hevy a
+později LLM trenér.
 
 ## Nastavení
 
-V konfiguraci doplňku jsou dvě volby:
+V konfiguraci doplňku jsou tři volby:
 
 | Volba | Popis |
 | --- | --- |
 | `admins` | Uživatelská jména správců doplňku (přihlašovací jméno v HA, funguje i zobrazované jméno). Prázdné = všichni administrátoři HA. Jméno, které neodpovídá žádnému uživateli, doplněk vypíše do logu. |
+| `anthropic_api_key` | API klíč Claude pro rozpoznávání jídla z fotek a popisu, viz [Jídlo](#jídlo). Prázdné = jídlo jde zapisovat jen ručně a z knihovny. |
 | `debug` | Ladicí výpisy: do logu jdou i odpovědi Garminu a každá synchronizace. Jen pro hledání problému (v logu pak budou vážení a kalorie; jména, polohy, IP adresy a ID účtů se skryjí), po změně restartovat. |
 
 Do postranního panelu se doplněk přidá přepínačem **Zobrazit v postranním panelu** na kartě Informace.
@@ -182,12 +183,54 @@ každé synchronizaci poslední 2 týdny aktivit a poslední dny. **Porovnat zno
 aktivit. Aktivita smazaná v Garminu zmizí i tady. Vypnutí volby nebo odpojení Garminu načtené
 aktivity smaže, po zapnutí se načtou znovu. Aktivity nejsou v exportu, jsou to kopie z Garminu.
 
+## Jídlo
+
+Záložky **Jídelníček** (co kdo snědl, každý svoje) a **Knihovna** (jídla, která domácnost jí často,
+společná pro všechny). Hodnoty jsou vždy na jednu porci (1 balení, 1 miska, 1 kus); u zápisu se volí,
+kolik porcí to bylo. Sleduje se energie, bílkoviny, tuky, sacharidy a, kde jsou známé, cukry,
+vláknina a sodík.
+
+**Přidat jídlo** nabídne:
+
+- **Fotka:** otevře foťák (další fotky i z galerie, nejvýš 4). Vyfotit jde jídlo, etiketu
+  s výživovými hodnotami (營養標示) nebo menu, nepovinně s doplněním („velká porce“, „半糖“). Claude
+  z etikety hodnoty opíše (počítá i s 每一份量 a 本包裝含 N 份, výchozí je celé balení), u jídla bez
+  etikety je odhadne i s rozpětím. Zná tchajwanské pouliční jídlo, jídlo ze 7-Eleven a FamilyMart
+  i nápoje z čajoven (cukr, velikost, přísady).
+- **Popsat:** totéž z textu, česky, anglicky i čínsky („雞排 a 半糖珍奶“).
+- **Oblíbené:** oblíbená jídla z knihovny, nedávno snědená a hledání v knihovně; klepnutí přidá.
+- **Ručně:** název a hodnoty sám.
+
+Pak se všechno ukáže ke kontrole: u každé položky porce (−/+), hodnoty k opravě a **Uložit do
+knihovny** (u opsané etikety předvyplněné). Claude dostává i seznam knihovny, takže jídlo, které
+už v ní je, pozná a vezme jeho hodnoty. Nakonec druh jídla (snídaně, oběd, večeře, svačina) a čas.
+
+V Jídelníčku jsou dlaždice (dnes, bílkoviny, průměr za den a bílkoviny na kg váhy) a dny po jídlech.
+Když je v profilu cílová váha a energetická bilance je známá, dlaždice Dnes ukáže, kolik zbývá do
+příjmu, se kterým půjdete k cíli zvoleným tempem. Klepnutí na zapsané jídlo změní porci, druh, čas,
+uloží ho do knihovny nebo ho smaže. V záložce Váha přibude v energetické bilanci **Zapsáno**
+(průměr ze dnů se zápisem, od 3 dnů) s porovnáním s odhadem příjmu z váhy: když je zápis o hodně
+nižší, část jídla chybí nebo je podhodnocená.
+
+Knihovna: hledání (česky, čínsky, podle obchodu), filtry Oblíbené, Přidal jsem a podle obchodů.
+U jídla fotka, názvy, obchod nebo stánek, porce, hodnoty, poznámka a hvězdička oblíbené (každý má
+svoje). **Vyplnit z fotky (Claude)** opíše etiketu z fotky jídla. Zapsaný jídelníček si drží vlastní
+kopii hodnot, takže úprava nebo smazání v knihovně nic zapsaného nezmění.
+
+**Claude:** API klíč z [Claude Console](https://console.anthropic.com) (API keys) do volby
+`anthropic_api_key`. API se platí zvlášť podle spotřeby, předplatné Claude Pro ho nezahrnuje. Doplněk
+používá model `claude-opus-5-5`; jedno rozpoznání stojí zhruba 3–8 centů (log doplňku u každého
+rozpoznání vypíše tokeny a odhad ceny). Když Claude požadavek odmítne, zkusí se automaticky záložní
+model. Fotky odcházejí do Anthropicu jen při rozpoznávání; ve FitOrFat se ukládají zmenšené
+(`/data/photos`), smaží se se svým záznamem a jsou v exportu i zálohách.
+
 ## Data a zálohy
 
 Data jsou v SQLite databázi `/data/fitorfat.db`, nastavení v `/data/settings.json`, přístupové
 klíče ke Garminu v `/data/secrets/`. Všechno je součástí záloh Home Assistantu.
 
-- **Stáhnout zálohu** (správce): ZIP s jedním CSV na tabulku, `settings.json` a `manifest.json`.
+- **Stáhnout zálohu** (správce): ZIP s jedním CSV na tabulku, fotkami jídel (`photos/`), `settings.json`
+  a `manifest.json`.
   CSV jsou v UTF-8 a otevřou se v Excelu i Numbers.
 - **Stáhnout moje data** (každý uživatel v Nastavení → Profil): ZIP jen s vlastními daty, bez nastavení.
 - **Nahrát zálohu** (správce): po výběru souboru doplněk ukáže uživatele ze zálohy (jméno a počet
@@ -212,7 +255,8 @@ klíče ke Garminu v `/data/secrets/`. Všechno je součástí záloh Home Assis
 ./run.sh            # http://localhost:8099/?as=David (správce), ?as=Jana
 ```
 
-Data jdou do `dev_data/`. Garmin je v dev režimu testovací náhrada (`fake_garmin.py`, účty v
+Data jdou do `dev_data/`. Rozpoznávání jídla bez klíče odpovídá testovacími položkami; se skutečným
+Claude: `pip install anthropic` a `ANTHROPIC_API_KEY=… ./run.sh`. Garmin je v dev režimu testovací náhrada (`fake_garmin.py`, účty v
 `dev_data/fake_garmin.json`): přihlásí jakýkoli e-mail, heslo `mfa` chce kód `123456`, `spatne` je
 špatné heslo, `limit` je zablokované přihlašování. Se skutečným Garminem:
 `pip install garminconnect` a `./run.sh --real-garmin`. `--debug` zapne ladicí výpisy jako volba `debug`.

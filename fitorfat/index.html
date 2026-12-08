@@ -64,8 +64,9 @@
   .with-button { display: flex; gap: 8px; }
   .with-button select { flex: 1; min-width: 0; }
   .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .row2 > *, .grid3 > * { min-width: 0; }
   select, input:not([type="checkbox"]) {
-    width: 100%; padding: 8px; border-radius: 8px; font: inherit; font-size: 15px;
+    width: 100%; min-width: 0; padding: 8px; border-radius: 8px; font: inherit; font-size: 15px;
     border: 1px solid var(--line); background: var(--bg); color: var(--text);
   }
   .check { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; cursor: pointer; }
@@ -194,6 +195,93 @@
   .act-kcal b small { font-size: 13px; font-weight: 400; color: var(--muted); }
   .sources { display: flex; gap: 4px; }
   .src { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+
+  /* --- food: library cards (as in the breakfast add-on), log rows, the add screen --- */
+  textarea {
+    width: 100%; padding: 8px; border-radius: 8px; font: inherit; font-size: 15px; resize: vertical;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  }
+  .choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .choice {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 12px;
+    border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--text);
+    font: inherit; text-align: left; cursor: pointer;
+  }
+  .choice[aria-pressed="true"] { border-color: var(--accent); }
+  .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .thumb { width: 56px; height: 56px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--line); }
+  .thumb.small { width: 40px; height: 40px; }
+  img.thumb { cursor: zoom-in; }
+  .thumb-empty { display: grid; place-items: center; background: color-mix(in srgb, var(--accent), transparent 85%); }
+  .thumb-empty svg { width: 24px; height: 24px; fill: var(--accent); }
+  .thumb.small.thumb-empty svg { width: 20px; height: 20px; }
+  .choice-main { flex: 1; min-width: 0; }
+  .choice-name { font-weight: 600; overflow-wrap: anywhere; }
+  .choice-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .choice-kcal { flex-shrink: 0; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .choice-kcal b { display: block; font-size: 16px; color: var(--text); }
+  .star { color: #d97706; }
+  .group-title { margin: 8px 0 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .meal-title { margin: 12px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .meal-title:first-of-type { margin-top: 4px; }
+  .act.tap { cursor: pointer; }
+  .act.tap:hover .act-name { color: var(--accent); }
+  .act.tap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  .menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .menu-grid button {
+    display: grid; justify-items: start; align-content: start; gap: 2px; padding: 14px; border-radius: 12px;
+    border: 2px solid var(--line); background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  }
+  .menu-grid button:hover:not(:disabled) { border-color: var(--accent); }
+  .menu-grid svg { width: 28px; height: 28px; fill: var(--accent); margin-bottom: 4px; }
+  .menu-grid b { font-size: 16px; }
+  .menu-grid span { font-size: 13px; color: var(--muted); }
+  .menu-grid button:disabled { opacity: .5; cursor: not-allowed; }
+  .photo-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+  .photo-strip:empty { display: none; }
+  .shot { position: relative; }
+  .shot img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }
+  .shot.loading img { opacity: .45; }
+  .shot button {
+    position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 50%;
+    background: rgb(0 0 0 / .6); color: #fff; font-size: 14px; line-height: 24px; cursor: pointer; padding: 0;
+  }
+  .review { border: 2px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; background: var(--bg); }
+  .review-head { display: flex; gap: 12px; align-items: flex-start; }
+  .review-head .icon-button { width: 36px; height: 36px; margin: -6px -6px 0 0; flex-shrink: 0; }
+  .review-head .icon-button svg { width: 20px; height: 20px; }
+  .review-values { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .review-values b { font-size: 16px; }
+  .review-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+  .review details summary { cursor: pointer; font-size: 14px; color: var(--accent); font-weight: 600; }
+  .review details[open] summary { margin-bottom: 8px; }
+  .stepper { display: inline-flex; align-items: center; gap: 4px; }
+  .stepper button {
+    width: 40px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); font: inherit; font-size: 20px; line-height: 1; cursor: pointer;
+  }
+  .stepper output { min-width: 88px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .total-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .total-row b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .total-row span { font-size: 13px; color: var(--muted); text-align: right; }
+  .item-photo { display: block; width: 100%; max-height: 280px; object-fit: cover; border-radius: 12px; cursor: zoom-in; }
+  .photo-view {
+    position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+    padding: 16px; background: rgb(0 0 0 / .85); cursor: zoom-out;
+  }
+  .photo-view img { max-width: 100%; max-height: 100%; border-radius: 12px; }
+  dialog {
+    width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 20px 16px; border: 0; border-radius: 16px;
+    background: var(--card); color: var(--text); box-shadow: 0 8px 32px rgb(0 0 0 / .3);
+  }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  dialog h3 { margin: 0 0 4px; }
+  .dialog-actions { display: grid; gap: 8px; }
+  .dialog-actions .secondary { padding: 12px; font-size: 15px; text-align: center; }
+  .busy::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 8px; vertical-align: -1px;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -214,6 +302,7 @@
   <nav id="home-tabs" class="tabs" role="tablist" aria-label="Sekce" {{MEMBER_HIDDEN}}>
     <button role="tab" data-tab="weight">Váha</button>
     <button role="tab" data-tab="food">Jídelníček</button>
+    <button role="tab" data-tab="library">Knihovna</button>
     <button role="tab" data-tab="activity">Aktivity</button>
     <button role="tab" data-tab="coach">Trenér</button>
   </nav>
@@ -309,10 +398,36 @@
     </section>
   </div>
 
-  <section data-panel="food" hidden>
-    <h3>Jídelníček</h3>
-    <p class="hint">Tady bude zapisování jídla a kalorické tabulky, včetně rozpoznání jídla z fotky.</p>
-  </section>
+  <div data-panel="food" class="form" hidden>
+    <button id="food-add" class="primary">Přidat jídlo</button>
+    <div id="food-error" class="status err" role="status"></div>
+    <section class="filters" aria-label="Období">
+      <div class="segmented" id="food-range" role="group" aria-label="Období">
+        <button data-range="7">Týden</button>
+        <button data-range="30">Měsíc</button>
+        <button data-range="91">3 měs.</button>
+        <button data-range="365">Rok</button>
+      </div>
+    </section>
+    <div class="tiles" id="food-tiles"></div>
+    <div id="food-days" class="form"></div>
+    <button id="food-more" class="secondary" hidden>Zobrazit další dny</button>
+    <p class="hint" id="food-foot"></p>
+  </div>
+
+  <div data-panel="library" class="form" hidden>
+    <button id="fl-add" class="primary">Přidat do knihovny</button>
+    <div id="fl-error" class="status err" role="status"></div>
+    <section class="filters" aria-label="Hledání">
+      <input id="fl-search" type="search" placeholder="Hledat česky, čínsky, podle obchodu…" aria-label="Hledat v knihovně">
+      <div class="chips" id="fl-chips" role="group" aria-label="Které"></div>
+    </section>
+    <section>
+      <p class="hint" id="fl-hint"></p>
+      <div id="fl-list" class="choices"></div>
+      <button id="fl-more" class="secondary" style="margin-top:12px" hidden>Zobrazit další</button>
+    </section>
+  </div>
   <div data-panel="activity" class="form" hidden>
     <div id="act-error" class="status err" role="status"></div>
     <section id="act-empty" hidden>
@@ -358,6 +473,150 @@
     <button id="list-more" class="secondary" hidden>Zobrazit další</button>
   </section>
 </main>
+
+<main id="food-add-screen" hidden>
+  <section id="fa-photo" class="form" hidden>
+    <div id="fa-shots" class="photo-strip"></div>
+    <div class="buttons">
+      <button id="fa-camera" class="secondary">Vyfotit</button>
+      <button id="fa-gallery" class="secondary">Z galerie</button>
+    </div>
+    <label class="field">Doplnění pro Claude – nepovinné
+      <input id="fa-note" type="text" maxlength="500" placeholder="např. velká porce, snědl jsem půlku rýže, 半糖">
+    </label>
+    <button id="fa-analyze" class="primary">Rozpoznat</button>
+    <p class="hint">Vyfoť jídlo, etiketu s výživovými hodnotami (營養標示) nebo menu. Víc fotek může být
+      jedno jídlo z více stran, nebo jídlo a jeho etiketa.</p>
+  </section>
+  <section id="fa-text-step" class="form" hidden>
+    <label class="field">Co jsi jedl (česky, anglicky i čínsky)
+      <textarea id="fa-text" rows="3" maxlength="1000" placeholder="雞排 a 半糖珍奶; velká miska hovězích nudlí; 2 čajová vejce ze 7-Eleven"></textarea>
+    </label>
+    <button id="fa-text-analyze" class="primary">Rozpoznat</button>
+  </section>
+  <section id="fa-pick" class="form" hidden>
+    <input id="fa-search" type="search" placeholder="Hledat v knihovně" aria-label="Hledat v knihovně">
+    <div id="fa-picks" class="form"></div>
+  </section>
+  <div id="fa-status" class="status" role="status"></div>
+  <section id="fa-review" class="form" hidden>
+    <div class="card-head"><h3>Zapíšu</h3><button id="fa-manual" class="secondary">Přidat ručně</button></div>
+    <p class="hint" id="fa-message" hidden></p>
+    <div id="fa-items" class="form"></div>
+    <div class="row2">
+      <label class="field">Jídlo
+        <select id="fa-meal"></select>
+      </label>
+      <label class="field">Kdy
+        <input id="fa-when" type="datetime-local">
+      </label>
+    </div>
+    <div class="total-row"><b id="fa-total"></b><span id="fa-macros"></span></div>
+    <button id="fa-save" class="primary">Zapsat</button>
+    <div id="fa-save-status" class="status" role="status"></div>
+  </section>
+</main>
+
+<main id="food-item-screen" hidden>
+  <div id="fi-error" class="status err" role="status"></div>
+  <section class="form">
+    <img id="fi-photo" class="item-photo" alt="" hidden>
+    <div class="buttons">
+      <button id="fi-camera" class="secondary">Vyfotit</button>
+      <button id="fi-gallery" class="secondary">Z galerie</button>
+      <button id="fi-unphoto" class="secondary" hidden>Odebrat fotku</button>
+    </div>
+    <button id="fi-read" class="secondary" hidden>Vyplnit z fotky (Claude)</button>
+    <p class="hint" id="fi-read-hint" hidden>Vyfoť etiketu s výživovými hodnotami (營養標示) a Claude hodnoty opíše,
+      u jídla bez etikety je odhadne.</p>
+    <div id="fi-read-status" class="status" role="status"></div>
+  </section>
+  <section class="form">
+    <div class="card-head"><h3 id="fi-title">Jídlo</h3><span id="fi-source" class="pill"></span></div>
+    <label class="field">Název (česky)
+      <input id="fi-name" type="text" maxlength="120">
+    </label>
+    <div class="row2">
+      <label class="field">Původní název
+        <input id="fi-name_zh" type="text" maxlength="120">
+      </label>
+      <label class="field">Obchod, stánek, značka
+        <input id="fi-brand" type="text" maxlength="80">
+      </label>
+    </div>
+    <div class="row2">
+      <label class="field">Porce
+        <input id="fi-serving" type="text" maxlength="80">
+      </label>
+      <label class="field">Porce v gramech
+        <input id="fi-serving_g" type="number" min="0" max="5000" step="1" inputmode="numeric">
+      </label>
+    </div>
+    <p class="hint">Hodnoty na jednu porci:</p>
+    <div class="grid3" id="fi-values"></div>
+    <label class="field">Poznámka
+      <input id="fi-note" type="text" maxlength="300">
+    </label>
+    <label class="check"><input id="fi-favorite" type="checkbox"><span>Moje oblíbené (nahoře při zapisování)</span></label>
+    <button id="fi-save" class="primary">Uložit do knihovny</button>
+    <div class="buttons">
+      <button id="fi-log" class="secondary" hidden>Zapsat do jídelníčku</button>
+      <button id="fi-delete" class="secondary" hidden>Smazat z knihovny</button>
+    </div>
+    <div id="fi-status" class="status" role="status"></div>
+    <p class="hint" id="fi-meta"></p>
+  </section>
+</main>
+
+<dialog id="add-menu" aria-labelledby="add-menu-title">
+  <h3 id="add-menu-title">Přidat jídlo</h3>
+  <p class="hint" id="add-menu-hint" hidden>Fotka a popis potřebují API klíč Claude, správce ho zadá v konfiguraci doplňku.</p>
+  <div class="menu-grid" style="margin:12px 0">
+    <button data-add="photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M9 2 7.17 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.17L15 2H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>
+      <b>Fotka</b><span>jídlo, etiketa i menu</span>
+    </button>
+    <button data-add="text">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25ZM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg>
+      <b>Popsat</b><span>napiš, co jsi jedl</span>
+    </button>
+    <button data-add="library">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27Z"/></svg>
+      <b>Oblíbené</b><span>knihovna a nedávné</span>
+    </button>
+    <button data-add="manual">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2Z"/></svg>
+      <b>Ručně</b><span>kalorie a živiny sám</span>
+    </button>
+  </div>
+  <div class="dialog-actions"><button id="add-menu-cancel" class="secondary">Zrušit</button></div>
+</dialog>
+
+<dialog id="entry-dialog" aria-labelledby="ed-name">
+  <div class="form">
+    <div>
+      <h3 id="ed-name"></h3>
+      <div class="choice-sub" id="ed-sub"></div>
+    </div>
+    <img id="ed-photo" class="item-photo" alt="" hidden>
+    <div class="review-foot"><span class="hint" style="margin:0">Porcí</span><span id="ed-amount"></span></div>
+    <div class="row2">
+      <label class="field">Jídlo <select id="ed-meal"></select></label>
+      <label class="field">Kdy <input id="ed-when" type="datetime-local"></label>
+    </div>
+    <dl id="ed-values"></dl>
+    <div class="dialog-actions">
+      <button id="ed-save" class="primary">Uložit</button>
+      <button id="ed-library" class="secondary">Uložit do knihovny</button>
+      <button id="ed-delete" class="secondary">Smazat</button>
+      <button id="ed-cancel" class="secondary">Zavřít</button>
+    </div>
+    <div id="ed-status" class="status" role="status"></div>
+  </div>
+</dialog>
+
+<input id="pick-camera" type="file" accept="image/*" capture="environment" hidden>
+<input id="pick-gallery" type="file" accept="image/*" multiple hidden>
 
 <main id="settings" hidden>
   <div id="settings-status" class="status err" role="status"></div>
@@ -581,7 +840,9 @@
 
 <script>
   // Relative URLs keep the Ingress prefix; the query keeps ?as= in dev mode.
-  const api = (path, options) => fetch(path + location.search, options).then(async (response) => {
+  // ?as= (dev mode) goes along with every request
+  const withSearch = (path) => path + (location.search ? (path.includes("?") ? "&" : "?") + location.search.slice(1) : "");
+  const api = (path, options) => fetch(withSearch(path), options).then(async (response) => {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || "Chyba " + response.status);
     return body;
@@ -595,7 +856,8 @@
     node.append(...children);
     return node;
   };
-  const TABLE_NAMES = { weighins: "Vážení", unassigned_weighins: "Nepřiřazená vážení" };
+  const TABLE_NAMES = { weighins: "Vážení", unassigned_weighins: "Nepřiřazená vážení", foods: "Knihovna jídel",
+    food_log: "Zapsaná jídla", food_favorites: "Oblíbená jídla", photos: "Fotky jídel" };
   const MINUS = "−";
   const fmt = (n, digits = 1) => Number(n).toLocaleString("cs", { minimumFractionDigits: 0, maximumFractionDigits: digits }).replace("-", MINUS);
   const signed = (n, digits = 1) => (n > 0 ? "+" : "") + fmt(n, digits);
@@ -617,8 +879,22 @@
   let settingsLoaded = false; // the admin tabs' data (api/admin)
   let homeTab = null;
   let settingsTab = null;
-  let listView = false;       // #weight/list: the measurements on their own screen
-  let listFromCard = false;   // opened from the card: back is history.back(), else (reload, link) back to #weight
+  // Screens of their own, with a back arrow: the measurements (#weight/list), adding food (#food/add)
+  // and a library item (#library/<id> or #library/new).
+  const SUBS = {
+    list: { main: "measurements", tab: "weight", title: () => "Měření" },
+    add: { main: "food-add-screen", tab: "food", title: () => "Přidat jídlo" },
+    item: { main: "food-item-screen", tab: "library", title: () => (itemEdit.food?.id ? "Jídlo v knihovně" : "Nové jídlo") },
+  };
+  let sub = null;
+  let listView = false;       // sub === "list"
+  let subFromApp = false;     // opened from the page: back is history.back(), else (reload, link) back to its tab
+
+  /** Open a screen of its own from the page (back then returns here). */
+  function go(hash) {
+    subFromApp = true;
+    location.hash = hash;
+  }
 
   /** Settings tabs this user may open: their own (members) and the admin ones (admins). */
   function settingsTabs() {
@@ -631,20 +907,29 @@
     const [first, second] = location.hash.slice(1).split("/");
     const SETTINGS_TABS = settingsTabs();
     const inSettings = first === "settings" && !toggle.hidden && SETTINGS_TABS.length > 0;
-    listView = !inSettings && IS_MEMBER && first === "weight" && second === "list";
+    if (!inSettings && first === "food" && second === "add" && !addFlow.mode) {
+      location.replace("#food"); // a reload: what was being added is gone
+      return;
+    }
+    sub = inSettings || !IS_MEMBER ? null
+      : first === "weight" && second === "list" ? "list"
+      : first === "food" && second === "add" ? "add"
+      : first === "library" && second ? "item" : null;
+    listView = sub === "list";
     const tab = inSettings ? (SETTINGS_TABS.includes(second) ? second : SETTINGS_TABS[0])
-      : (HOME_TABS.includes(first) ? first : HOME_TABS[0]);
-    $("home").hidden = inSettings || listView;
-    $("measurements").hidden = !listView;
+      : sub ? SUBS[sub].tab : (HOME_TABS.includes(first) ? first : HOME_TABS[0]);
+    $("home").hidden = inSettings || !!sub;
+    for (const [key, s] of Object.entries(SUBS)) $(s.main).hidden = sub !== key;
     $("settings").hidden = !inSettings;
-    $("home-tabs").hidden = inSettings || listView || !IS_MEMBER;
-    $("back").hidden = !listView;
-    toggle.classList.toggle("away", listView);
+    $("home-tabs").hidden = inSettings || !!sub || !IS_MEMBER;
+    $("back").hidden = !sub;
+    toggle.classList.toggle("away", !!sub);
     $("settings-tabs").hidden = !inSettings;
     // SVG elements have no .hidden property: toggle the attribute
     $("icon-settings").toggleAttribute("hidden", inSettings);
     $("icon-close").toggleAttribute("hidden", !inSettings);
-    $("title").textContent = inSettings ? "Nastavení" : listView ? "Měření" : "FitOrFat";
+    if (sub === "item") openItem(second);
+    $("title").textContent = inSettings ? "Nastavení" : sub ? SUBS[sub].title() : "FitOrFat";
     toggle.setAttribute("aria-label", inSettings ? "Zavřít nastavení" : "Nastavení");
     toggle.title = toggle.getAttribute("aria-label");
     const view = inSettings ? $("settings") : $("home");
@@ -668,16 +953,22 @@
       homeTab = tab;
       if (tab === "weight" && IS_MEMBER) drawWeight(); // widths may have changed while hidden
       if (tab === "activity" && IS_MEMBER) loadActivities();
+      if (tab === "food" && IS_MEMBER && !sub) loadFood();
+      if (tab === "library" && IS_MEMBER && !sub) loadFoods();
+      if (sub === "add") drawAdd();
     }
-    if (!listView) listFromCard = false;
+    if (!sub) subFromApp = false;
+    if (sub !== "item") itemEdit.opened = null;
     window.scrollTo(0, 0);
   }
 
-  $("list-open").addEventListener("click", () => { listFromCard = true; });
-  $("back").addEventListener("click", () => {
-    if (listFromCard) history.back();
-    else location.replace("#weight");
-  });
+  $("list-open").addEventListener("click", () => { subFromApp = true; });
+  /** Leave a screen of its own: back where it was opened from, else to its tab. */
+  function leaveSub() {
+    if (subFromApp) history.back();
+    else location.replace("#" + SUBS[sub].tab);
+  }
+  $("back").addEventListener("click", leaveSub);
 
   toggle.addEventListener("click", () => {
     if (location.hash.startsWith("#settings")) history.back();
@@ -855,7 +1146,7 @@
    *  burn, active, bmr – Garmin's daily averages over the complete days of the last 4 weeks;
    *  goal – the change of daily intake that turns the current pace into the chosen pace to the goal. */
   function energyBalance(data, points, tau) {
-    const out = { balance: null, perWeek: null, burn: null, active: null, bmr: null, days: 0, weighins: 0, goal: null };
+    const out = { balance: null, perWeek: null, burn: null, active: null, bmr: null, days: 0, weighins: 0, goal: null, logged: null };
     const today = new Date(data.today + "T12:00");
     const first = new Date(today.getTime() - BALANCE_DAYS * DAY).toISOString().slice(0, 10);
     const days = Object.entries(data.days || {}).filter(([d, v]) => d >= first && d < data.today && v.total_kcal != null);
@@ -866,6 +1157,9 @@
       };
       Object.assign(out, { burn: avg("total_kcal"), active: avg("active_kcal"), bmr: avg("bmr_kcal"), days: days.length });
     }
+    // the food log over the same complete days (only the days with something logged)
+    const logged = Object.entries(data.food_days || {}).filter(([d]) => d >= first && d < data.today);
+    if (logged.length) out.logged = { avg: logged.reduce((s, [, k]) => s + k, 0) / logged.length, days: logged.length };
     if (!points.length) return out;
     const { now, perWeek } = weightPace(points, tau);
     out.weighins = points.filter((p) => p.t >= Date.now() - BALANCE_DAYS * DAY).length;
@@ -905,6 +1199,16 @@
     } else {
       tiles.push(tile("Výdej", "–", "", "denní kalorie z Garminu (Nastavení → Propojení)"));
     }
+    // What was logged against what the weight says was eaten: how much the log misses.
+    if (b.logged && b.logged.days >= 3) {
+      const estimate = b.burn != null && b.balance != null ? b.burn + b.balance : null;
+      let sub = "průměr za " + b.logged.days + " dní se zápisem";
+      if (estimate) {
+        const off = Math.round((1 - b.logged.avg / estimate) * 100);
+        sub += Math.abs(off) < 5 ? ", sedí s odhadem příjmu" : off > 0 ? `, o ${off} % méně než odhad příjmu` : `, o ${-off} % víc než odhad příjmu`;
+      }
+      tiles.push(tile("Zapsáno", fmt(round10(b.logged.avg), 0), "kcal/den", sub));
+    }
     if (!state.data.goal_weight_kg) {
       tiles.push(tile("K cíli", "–", "", "nastav cílovou váhu v profilu"));
     } else if (b.goal) {
@@ -925,7 +1229,8 @@
     }
     $("balance-tiles").replaceChildren(...tiles);
     $("balance-foot").textContent = "1 kg ≈ 7 700 kcal. Bilance a rada K cíli vycházejí jen ze změny váhy; výdej z Garminu"
-      + " bývá nadhodnocený, proto je odhad příjmu orientační. Přesný bude se zapisováním jídla.";
+      + " bývá nadhodnocený, proto je odhad příjmu orientační. Zapsáno je průměr z jídelníčku; když je výrazně pod"
+      + " odhadem příjmu, část jídla v zápisech chybí nebo je podhodnocená.";
   }
 
   // --- weight: charts (one per measure, one axis each) -------------------------------
@@ -1322,6 +1627,744 @@
   $("act-more").addEventListener("click", () => {
     acts.daysShown += 30;
     drawActivities();
+  });
+
+  // --- food: shared helpers ----------------------------------------------------------------
+  const MEALS = [["breakfast", "Snídaně"], ["lunch", "Oběd"], ["dinner", "Večeře"], ["snack", "Svačina"]];
+  const MEAL_NAMES = Object.fromEntries(MEALS);
+  // per portion: key, label, unit, decimals
+  const NUTRIENTS = [["kcal", "Kalorie", "kcal", 0], ["protein_g", "Bílkoviny", "g", 1], ["fat_g", "Tuky", "g", 1],
+    ["carbs_g", "Sacharidy", "g", 1], ["sugar_g", "Cukry", "g", 1], ["fiber_g", "Vláknina", "g", 1], ["sodium_mg", "Sodík", "mg", 0]];
+  const FOOD_SOURCES = { label: "etiketa", estimate: "odhad", manual: "ručně", library: "knihovna" };
+  const CONFIDENCE_NAMES = { high: "jistý", medium: "dost jistý", low: "nejistý" };
+  const AMOUNTS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const FOOD_ICON = "M8.1 13.34l2.83-2.83L3.91 3.5a4.008 4.008 0 0 0 0 5.66l4.19 4.18zm6.78-1.81c1.53.71 3.68.21 5.27-1.38 1.91-1.91 2.28-4.65.81-6.12-1.46-1.46-4.2-1.1-6.12.81-1.59 1.59-2.09 3.74-1.38 5.27L3.7 19.87l1.41 1.41L12 14.41l6.88 6.88 1.41-1.41L13.41 13l1.47-1.47z";
+  const CLOSE_ICON = "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12Z";
+  const photoUrl = (name) => "api/photo/" + name + location.search;
+  const plain = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const sourceText = (i) => (FOOD_SOURCES[i.source] || i.source)
+    + (i.source === "estimate" && i.confidence ? " (" + CONFIDENCE_NAMES[i.confidence] + ")" : "");
+  const amountText = (n) => ({ 0.25: "¼", 0.5: "½", 0.75: "¾" }[n] || fmt(n, 2)) + " ×";
+  const svgIcon = (d) => {
+    const icon = svgEl("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+    icon.append(svgEl("path", { d }));
+    return icon;
+  };
+
+  /** Totals of items ({kcal, protein_g, ..., amount}). */
+  function totals(items) {
+    const sum = { kcal: 0, protein_g: 0, fat_g: 0, carbs_g: 0 };
+    for (const i of items) for (const k of Object.keys(sum)) sum[k] += (Number(i[k]) || 0) * (Number(i.amount) || 1);
+    return sum;
+  }
+  const macros = (t) => `B ${fmt(t.protein_g, 0)} · T ${fmt(t.fat_g, 0)} · S ${fmt(t.carbs_g, 0)} g`;
+  const MACROS_TITLE = "bílkoviny · tuky · sacharidy";
+
+  function localInput(date) {
+    const d = new Date(date);
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  }
+
+  function mealNow() {
+    const h = new Date().getHours() + new Date().getMinutes() / 60;
+    return h < 10.5 ? "breakfast" : h < 15 ? "lunch" : h < 17.5 ? "snack" : h < 22 ? "dinner" : "snack";
+  }
+
+  function fillMeals(select, chosen) {
+    select.replaceChildren(...MEALS.map(([v, label]) => new Option(label, v)));
+    select.value = chosen;
+  }
+
+  /** Show a photo full screen; a tap or Escape closes it. */
+  function photoView(src) {
+    const view = el("div", { className: "photo-view" }, el("img", { src, alt: "" }));
+    const close = () => { view.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    view.addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    document.body.append(view);
+  }
+
+  /** A small photo (tap: full screen, not the card) or a placeholder icon. */
+  function thumb(photo, small = false) {
+    if (!photo) return el("div", { className: "thumb thumb-empty" + (small ? " small" : "") }, svgIcon(FOOD_ICON));
+    const img = el("img", { className: "thumb" + (small ? " small" : ""), alt: "", loading: "lazy", src: photoUrl(photo) });
+    img.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); photoView(img.src); });
+    return img;
+  }
+
+  /** − amount + ; onChange gets the new amount. */
+  function stepper(value, onChange) {
+    const out = el("output", { textContent: amountText(value) });
+    const set = (v) => { value = v; out.textContent = amountText(v); onChange(v); };
+    const minus = el("button", { type: "button", textContent: "−", ariaLabel: "Méně" });
+    const plus = el("button", { type: "button", textContent: "+", ariaLabel: "Víc" });
+    minus.addEventListener("click", () => { const v = [...AMOUNTS].reverse().find((a) => a < value - 0.001); if (v) set(v); });
+    plus.addEventListener("click", () => { const v = AMOUNTS.find((a) => a > value + 0.001); if (v) set(v); });
+    return el("span", { className: "stepper" }, minus, out, plus);
+  }
+
+  // Photos: shrunk in the page (the long side to 1568 px, what Claude reads at full detail), then uploaded.
+  async function shrinkPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error("Tahle fotka nejde otevřít."));
+        i.src = url;
+      });
+      const scale = Math.min(1, 1568 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = el("canvas", { width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) });
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve, reject) => canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("Fotku nejde zmenšit."))), "image/jpeg", 0.85));
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function uploadPhoto(file) {
+    const blob = await shrinkPhoto(file);
+    const body = await api("api/photo", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
+    return body.photo;
+  }
+
+  // One pair of hidden file inputs for the whole page; whoever asks gets the files.
+  let photoTarget = null;
+  function pickPhotos(camera, target) {
+    photoTarget = target;
+    const input = $(camera ? "pick-camera" : "pick-gallery");
+    input.value = "";
+    input.click();
+  }
+  for (const id of ["pick-camera", "pick-gallery"]) {
+    $(id).addEventListener("change", () => {
+      const files = [...$(id).files];
+      if (files.length && photoTarget) photoTarget(files);
+    });
+  }
+
+  // --- food: the Jídelníček tab ------------------------------------------------------------------
+  const foodState = { data: null, range: stored("food_range", "7"), daysShown: 14, loading: null };
+
+  async function loadFood() {
+    const from = isoDay(Date.now() - (Math.max(Number(foodState.range), 30) - 1) * DAY);
+    try {
+      foodState.data = await api("api/food?from=" + from);
+      show($("food-error"), "err", "");
+      drawFood();
+    } catch (err) {
+      show($("food-error"), "err", err.message);
+    }
+  }
+
+  /** The intake that leads to the goal at the chosen pace (from the weight tab's balance), if known. */
+  function intakeTarget() {
+    if (!state.data) return null;
+    const b = energyBalance(state.data, seriesOf("weight_kg"), Number(state.trend) || 7);
+    return b.goal?.intake ?? null;
+  }
+
+  function entryRow(e) {
+    const total = totals([e]);
+    const parts = [new Date(e.eaten_at).toLocaleTimeString("cs", { hour: "2-digit", minute: "2-digit" })];
+    if (e.amount !== 1 || e.serving) parts.push((e.amount !== 1 ? amountText(e.amount) + " " : "") + (e.serving || "porce"));
+    if (e.brand) parts.push(e.brand);
+    const row = el("div", { className: "act tap", tabIndex: 0, role: "button" },
+      thumb(e.photo, true),
+      el("div", { className: "act-main" },
+        el("div", { className: "act-name", textContent: e.name + (e.name_zh ? " " + e.name_zh : "") }),
+        el("div", { className: "act-sub", textContent: parts.join(" · ") })),
+      el("div", { className: "act-kcal" },
+        el("b", {}, kcal(total.kcal), el("small", { textContent: " kcal" })),
+        el("span", { className: "src", textContent: FOOD_SOURCES[e.source] || e.source })));
+    row.addEventListener("click", () => openEntry(e));
+    row.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openEntry(e); } });
+    return row;
+  }
+
+  function drawFood() {
+    const data = foodState.data;
+    if (!data) return;
+    for (const b of $("food-range").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.range === foodState.range));
+    const today = data.today;
+    const from = isoDay(Date.parse(today) - (Number(foodState.range) - 1) * DAY);
+    const inRange = data.log.filter((e) => e.local_date >= from && e.local_date <= today);
+    const byDay = new Map();
+    for (const e of inRange) byDay.set(e.local_date, [...(byDay.get(e.local_date) || []), e]);
+
+    // tiles: today, and the average of the days with something logged (today only when it is all there is)
+    const todayTotal = totals(byDay.get(today) || []);
+    const target = intakeTarget();
+    const todayCount = (byDay.get(today) || []).length;
+    let todaySub = todayCount ? "zapsáno položek: " + todayCount : "dnes zatím nic";
+    if (target) {
+      const left = Math.round((target - todayTotal.kcal) / 10) * 10;
+      todaySub = left >= 0 ? `zbývá ${kcal(left)} z cíle ~${kcal(round10(target))}` : `o ${kcal(-left)} přes cíl ~${kcal(round10(target))}`;
+    }
+    const days = [...byDay.keys()].sort().reverse();
+    const whole = days.filter((d) => d < today);
+    const avgDays = whole.length ? whole : days;
+    const dayTotals = avgDays.map((d) => totals(byDay.get(d)));
+    const avg = (key) => dayTotals.reduce((s, t) => s + t[key], 0) / (dayTotals.length || 1);
+    const weight = state.data?.weighins?.length ? state.data.weighins[state.data.weighins.length - 1].weight_kg : null;
+    const dayWord = (n) => n === 1 ? "den" : n < 5 ? "dny" : "dní";
+    $("food-tiles").replaceChildren(
+      tile("Dnes", kcal(todayTotal.kcal), "kcal", todaySub),
+      tile("Bílkoviny dnes", fmt(todayTotal.protein_g, 0), "g", `tuky ${fmt(todayTotal.fat_g, 0)} g · sacharidy ${fmt(todayTotal.carbs_g, 0)} g`),
+      tile("Průměr za den", dayTotals.length ? kcal(avg("kcal")) : "–", "kcal",
+        dayTotals.length ? `za ${dayTotals.length} ${dayWord(dayTotals.length)} se zápisem${whole.length ? ", bez dneška" : ""}` : "za období nic zapsáno"),
+      tile("Bílkoviny za den", dayTotals.length ? fmt(avg("protein_g"), 0) : "–", "g",
+        dayTotals.length && weight ? fmt(avg("protein_g") / weight, 1) + " g na kg váhy" : "průměr"),
+    );
+
+    $("food-days").replaceChildren(...days.slice(0, foodState.daysShown).map((d) => {
+      const entries = byDay.get(d);
+      const t = totals(entries);
+      const card = el("section", {},
+        el("div", { className: "day-head" }, el("h3", { textContent: dayLabel(d, today) }),
+          el("span", { textContent: kcal(t.kcal) + " kcal · " + macros(t), title: MACROS_TITLE })));
+      for (const [meal, label] of MEALS) {
+        const list = entries.filter((e) => e.meal === meal).sort((a, b) => a.eaten_at.localeCompare(b.eaten_at));
+        if (!list.length) continue;
+        card.append(el("h4", { className: "meal-title" }, el("span", { textContent: label }),
+          el("span", { textContent: kcal(totals(list).kcal) + " kcal" })), ...list.map(entryRow));
+      }
+      return card;
+    }));
+    if (!days.length) {
+      $("food-days").append(el("section", { className: "empty-chart",
+        textContent: data.log.length ? "Za zvolené období nic zapsáno." : "Zatím nic zapsáno. Začni tlačítkem Přidat jídlo." }));
+    }
+    $("food-more").hidden = days.length <= foodState.daysShown;
+    $("food-foot").textContent = (data.ai ? "" : "Rozpoznávání z fotky a textu je vypnuté: chybí API klíč Claude v konfiguraci doplňku. ")
+      + "B · T · S = bílkoviny, tuky, sacharidy. Klepnutím na jídlo změníš porci nebo ho smažeš."
+      + (target ? " Cíl je příjem, se kterým půjdeš k cílové váze tempem z profilu (záložka Váha)." : "");
+  }
+
+  for (const button of $("food-range").querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      const before = Math.max(Number(foodState.range), 30);
+      foodState.range = button.dataset.range;
+      keep("food_range", foodState.range);
+      foodState.daysShown = 14;
+      if (Math.max(Number(foodState.range), 30) > before) loadFood();
+      else drawFood();
+    });
+  }
+  $("food-more").addEventListener("click", () => { foodState.daysShown += 30; drawFood(); });
+
+  // --- food: one logged entry (dialog) --------------------------------------------------------
+  let entryOpen = null;
+
+  function drawEntryValues() {
+    const e = entryOpen;
+    const rows = NUTRIENTS.filter(([k]) => e[k] != null).map(([k, label, unit, digits]) =>
+      [label, fmt(e[k] * entryOpen.amountNow, digits) + " " + unit]);
+    if (e.kcal_low != null) rows.splice(1, 0, ["Rozpětí odhadu", kcal(e.kcal_low * e.amountNow) + "–" + kcal(e.kcal_high * e.amountNow) + " kcal"]);
+    info($("ed-values"), rows);
+  }
+
+  function openEntry(e) {
+    entryOpen = { ...e, amountNow: e.amount };
+    $("ed-name").textContent = e.name + (e.name_zh ? " " + e.name_zh : "");
+    $("ed-sub").textContent = [e.brand, e.serving && "porce: " + e.serving, sourceText(e), e.note].filter(Boolean).join(" · ");
+    $("ed-photo").hidden = !e.photo;
+    if (e.photo) $("ed-photo").src = photoUrl(e.photo);
+    $("ed-amount").replaceChildren(stepper(e.amount, (v) => { entryOpen.amountNow = v; drawEntryValues(); }));
+    fillMeals($("ed-meal"), e.meal);
+    $("ed-when").value = localInput(e.eaten_at);
+    $("ed-library").hidden = !!e.food_uid;
+    show($("ed-status"), "", "");
+    drawEntryValues();
+    $("entry-dialog").showModal();
+  }
+  $("ed-photo").addEventListener("click", () => photoView($("ed-photo").src));
+
+  async function entryCall(button, path, body) {
+    button.disabled = true;
+    try {
+      await post(path, body);
+      $("entry-dialog").close();
+      await loadFood();
+    } catch (err) {
+      show($("ed-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  $("ed-save").addEventListener("click", () => entryCall($("ed-save"), "api/food/log/update", {
+    id: entryOpen.id, amount: entryOpen.amountNow, meal: $("ed-meal").value,
+    eaten_at: $("ed-when").value ? new Date($("ed-when").value).toISOString() : entryOpen.eaten_at,
+  }));
+  $("ed-delete").addEventListener("click", () => {
+    if (confirm("Smazat " + entryOpen.name + " z jídelníčku?")) entryCall($("ed-delete"), "api/food/log/delete", { id: entryOpen.id });
+  });
+  $("ed-cancel").addEventListener("click", () => $("entry-dialog").close());
+  $("ed-library").addEventListener("click", () => {
+    $("entry-dialog").close();
+    itemEdit.prefill = { ...entryOpen, source: entryOpen.source === "library" ? "manual" : entryOpen.source };
+    go("library/new");
+  });
+
+  // --- food: adding (menu, then a screen: photos / text / library / by hand, then checking) ---------
+  let addFlow = { mode: null };
+
+  function startAdd(mode, items = []) {
+    addFlow = { mode, shots: [], items, message: "", meal: mealNow(), when: localInput(Date.now()), busy: false };
+    $("fa-note").value = "";
+    $("fa-text").value = "";
+    $("fa-search").value = "";
+    $("fa-analyze").textContent = $("fa-text-analyze").textContent = "Rozpoznat";
+    show($("fa-status"), "", "");
+    show($("fa-save-status"), "", "");
+    if (location.hash === "#food/add") render();
+    else go("food/add");
+  }
+
+  function aiStatus() {
+    return foodState.data?.ai ?? libState.data?.ai ?? "";
+  }
+
+  $("food-add").addEventListener("click", () => {
+    const ai = !!aiStatus();
+    for (const b of $("add-menu").querySelectorAll("[data-add]")) b.disabled = !ai && ["photo", "text"].includes(b.dataset.add);
+    $("add-menu-hint").hidden = ai;
+    $("add-menu").showModal();
+  });
+  $("add-menu-cancel").addEventListener("click", () => $("add-menu").close());
+  for (const button of $("add-menu").querySelectorAll("[data-add]")) {
+    button.addEventListener("click", () => {
+      $("add-menu").close();
+      const mode = button.dataset.add;
+      if (mode === "photo") {
+        // the camera opens right away; the screen comes once there is a photo
+        pickPhotos(true, (files) => { startAdd("photo"); addShots(files); });
+      } else if (mode === "manual") {
+        startAdd("manual", [blankItem()]);
+      } else {
+        startAdd(mode);
+        if (mode === "library") loadFoods();
+      }
+    });
+  }
+
+  function blankItem() {
+    return { name: "", serving: "1 porce", amount: 1, kcal: null, source: "manual", open: true, save: false };
+  }
+
+  function addShots(files) {
+    const room = 4 - addFlow.shots.length;
+    if (files.length > room) show($("fa-status"), "err", "Najednou jdou nejvýš 4 fotky.");
+    for (const file of files.slice(0, room)) {
+      const shot = { url: URL.createObjectURL(file), name: null, error: null };
+      addFlow.shots.push(shot);
+      uploadPhoto(file).then((name) => { shot.name = name; }).catch((err) => { shot.error = err.message; })
+        .finally(() => { drawShots(); });
+    }
+    drawShots();
+  }
+
+  function drawShots() {
+    $("fa-shots").replaceChildren(...addFlow.shots.map((shot) => {
+      const remove = el("button", { type: "button", textContent: "×", ariaLabel: "Odebrat fotku" });
+      remove.addEventListener("click", () => {
+        addFlow.shots = addFlow.shots.filter((s) => s !== shot);
+        drawShots();
+      });
+      const img = el("img", { src: shot.url, alt: "" });
+      img.addEventListener("click", () => photoView(shot.url));
+      return el("div", { className: "shot" + (shot.name ? "" : " loading"), title: shot.error || "" }, img, remove);
+    }));
+    const failed = addFlow.shots.find((s) => s.error);
+    if (failed) show($("fa-status"), "err", "Fotka se nenahrála: " + failed.error);
+    $("fa-camera").disabled = $("fa-gallery").disabled = addFlow.shots.length >= 4;
+    $("fa-analyze").disabled = addFlow.busy || !addFlow.shots.length || addFlow.shots.some((s) => !s.name && !s.error);
+  }
+
+  $("fa-camera").addEventListener("click", () => pickPhotos(true, addShots));
+  $("fa-gallery").addEventListener("click", () => pickPhotos(false, addShots));
+
+  /** Ask Claude; its items replace the ones from its previous answer (the rest stays). */
+  async function analyze(button, photos, text) {
+    addFlow.busy = true;
+    button.disabled = true;
+    button.classList.add("busy");
+    show($("fa-status"), "", "Claude se dívá, chvilku to trvá…");
+    try {
+      const r = await post("api/food/analyze", { photos, text });
+      addFlow.items = [...addFlow.items.filter((i) => !i.fromAi),
+        ...r.items.map((i) => ({ ...i, fromAi: true, save: i.source === "label" }))];
+      addFlow.message = r.message;
+      show($("fa-status"), r.items.length ? "ok" : "err", r.items.length ? "" : (r.message || "Claude tu žádné jídlo nenašel."));
+      button.textContent = "Rozpoznat znovu";
+      drawAdd();
+      $("fa-review").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) {
+      show($("fa-status"), "err", err.message);
+    } finally {
+      addFlow.busy = false;
+      button.disabled = false;
+      button.classList.remove("busy");
+      drawShots();
+    }
+  }
+  $("fa-analyze").addEventListener("click", () => {
+    analyze($("fa-analyze"), addFlow.shots.filter((s) => s.name).map((s) => s.name), $("fa-note").value);
+  });
+  $("fa-text-analyze").addEventListener("click", () => {
+    if (!$("fa-text").value.trim()) { show($("fa-status"), "err", "Napiš, co jsi jedl."); return; }
+    analyze($("fa-text-analyze"), [], $("fa-text").value);
+  });
+
+  /** Library items and recent entries to pick from (a tap adds or removes the item). */
+  function drawPicks() {
+    const foods = libState.data?.foods || [];
+    const query = plain($("fa-search").value.trim());
+    const chosen = new Set(addFlow.items.map((i) => i.pickKey).filter(Boolean));
+    const card = (key, item, sub) => {
+      const b = el("button", { type: "button", className: "choice" },
+        thumb(item.photo), el("div", { className: "choice-main" },
+          el("div", { className: "choice-name" }, ...(item.favorite ? [el("span", { className: "star", textContent: "★ " })] : []), item.name),
+          el("div", { className: "choice-sub", textContent: sub })),
+        el("div", { className: "choice-kcal" }, el("b", { textContent: kcal(item.kcal) + " kcal" })));
+      b.setAttribute("aria-pressed", String(chosen.has(key)));
+      b.addEventListener("click", () => {
+        if (chosen.has(key)) addFlow.items = addFlow.items.filter((i) => i.pickKey !== key);
+        else addFlow.items.push({ ...item, id: undefined, pickKey: key, amount: 1, save: false });
+        drawAdd();
+      });
+      return b;
+    };
+    const foodSub = (f) => [f.name_zh, f.brand, f.serving].filter(Boolean).join(" · ");
+    const asItem = (f) => ({ ...f, food_uid: f.uid, source: "library", kcal_low: null, kcal_high: null, confidence: null });
+    const groups = [];
+    if (query) {
+      const found = foods.filter((f) => plain([f.name, f.name_zh, f.brand, f.serving, f.note].join(" ")).includes(query));
+      groups.push(["Nalezeno v knihovně", found.slice(0, 40).map((f) => card("f" + f.uid, asItem(f), foodSub(f)))]);
+    } else {
+      const favorites = foods.filter((f) => f.favorite);
+      groups.push(["★ Oblíbené", favorites.map((f) => card("f" + f.uid, asItem(f), foodSub(f)))]);
+      // recent: what was logged lately, newest first, once each (library items by uid, others by name)
+      const seen = new Set(favorites.map((f) => "f" + f.uid));
+      const recent = [];
+      for (const e of foodState.data?.log || []) {
+        const lib = e.food_uid && foods.find((f) => f.uid === e.food_uid);
+        const key = lib ? "f" + lib.uid : "n" + e.name;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        recent.push(lib ? card(key, asItem(lib), foodSub(lib))
+          : card(key, { ...e, food_uid: null, source: e.source, id: undefined }, [e.name_zh, e.brand, e.serving, "naposledy " + dayLabel(e.local_date, foodState.data.today).toLowerCase()].filter(Boolean).join(" · ")));
+        if (recent.length >= 10) break;
+      }
+      groups.push(["Nedávné", recent]);
+      const rest = foods.filter((f) => !seen.has("f" + f.uid)).sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name, "cs"));
+      groups.push(["Knihovna", rest.slice(0, 60).map((f) => card("f" + f.uid, asItem(f), foodSub(f)))]);
+    }
+    $("fa-picks").replaceChildren(...groups.filter(([, cards]) => cards.length).map(([title, cards]) =>
+      el("div", { className: "form" }, el("h4", { className: "group-title", textContent: title }), el("div", { className: "choices" }, ...cards))));
+    if (!$("fa-picks").childElementCount) {
+      $("fa-picks").append(el("p", { className: "hint", textContent: query ? "Nic takového v knihovně není."
+        : libState.data ? "Knihovna je zatím prázdná. Jídla do ní přibudou při zapisování (zaškrtni Uložit do knihovny) nebo v záložce Knihovna."
+          : "Načítám knihovnu…" }));
+    }
+  }
+  $("fa-search").addEventListener("input", drawPicks);
+
+  /** One item to check: photo, name, values for the amount, amount, values to edit, save to library. */
+  function reviewCard(item) {
+    const valuesLine = el("div", { className: "review-values" });
+    const refresh = () => {
+      const t = totals([item]);
+      const range = item.kcal_low != null ? ` (${kcal(item.kcal_low * item.amount)}–${kcal(item.kcal_high * item.amount)})` : "";
+      valuesLine.replaceChildren(el("b", { textContent: item.kcal == null ? "? kcal" : kcal(t.kcal) + " kcal" }), range + " · " + macros(t));
+      valuesLine.title = MACROS_TITLE;
+      drawTotal();
+    };
+    const name = el("div", { className: "choice-name", textContent: (item.name || "Nové jídlo") + (item.name_zh ? " " + item.name_zh : "") });
+    const subParts = [item.brand, item.serving, sourceText(item)].filter(Boolean);
+    const remove = el("button", { type: "button", className: "icon-button", ariaLabel: "Nezapisovat", title: "Nezapisovat" }, svgIcon(CLOSE_ICON));
+    remove.addEventListener("click", () => { addFlow.items = addFlow.items.filter((i) => i !== item); drawAdd(); });
+    const card = el("div", { className: "review" },
+      el("div", { className: "review-head" }, thumb(item.photo),
+        el("div", { className: "choice-main" }, name, el("div", { className: "choice-sub", textContent: subParts.join(" · ") })), remove),
+      valuesLine);
+    if (item.note) card.append(el("div", { className: "choice-sub", textContent: item.note }));
+
+    // the values of one portion, to correct
+    const edit = el("details", {}, el("summary", { textContent: item.name ? "Upravit hodnoty" : "Vyplň název a hodnoty" }));
+    edit.open = !!item.open;
+    const input = (key, label, props) => {
+      const box = el("input", { ...props, value: item[key] ?? "" });
+      box.addEventListener("input", () => {
+        item[key] = props.type === "number" ? (box.value === "" ? null : Number(box.value)) : box.value;
+        if (["kcal"].includes(key)) { item.kcal_low = item.kcal_high = null; }
+        if (key === "name" || key === "name_zh") name.textContent = (item.name || "Nové jídlo") + (item.name_zh ? " " + item.name_zh : "");
+        refresh();
+      });
+      return field(label, box);
+    };
+    edit.append(el("div", { className: "form" },
+      input("name", "Název", { type: "text", maxLength: 120 }),
+      el("div", { className: "row2" }, input("name_zh", "Původní název", { type: "text", maxLength: 120 }),
+        input("brand", "Obchod, stánek", { type: "text", maxLength: 80 })),
+      input("serving", "Porce (1 ×)", { type: "text", maxLength: 80 }),
+      el("div", { className: "grid3" }, ...NUTRIENTS.map(([key, label, unit, digits]) =>
+        input(key, label + " (" + unit + ")", { type: "number", min: 0, step: digits ? "0.1" : "1", inputMode: "decimal" })))));
+    card.append(edit);
+
+    const foot = el("div", { className: "review-foot" }, stepper(item.amount, (v) => { item.amount = v; refresh(); }));
+    if (!item.food_uid) {
+      const box = el("input", { type: "checkbox", checked: !!item.save });
+      box.addEventListener("change", () => { item.save = box.checked; });
+      foot.append(el("label", { className: "check" }, box, el("span", { textContent: "Uložit do knihovny" })));
+    }
+    card.append(foot);
+    refresh();
+    return card;
+  }
+
+  function drawTotal() {
+    const t = totals(addFlow.items);
+    $("fa-total").textContent = kcal(t.kcal) + " kcal";
+    $("fa-macros").textContent = macros(t);
+    $("fa-macros").title = MACROS_TITLE;
+  }
+
+  function drawAdd() {
+    if (!addFlow.mode) return;
+    const mode = addFlow.mode;
+    $("fa-photo").hidden = mode !== "photo";
+    $("fa-text-step").hidden = mode !== "text";
+    $("fa-pick").hidden = mode !== "library";
+    if (mode === "photo") drawShots();
+    if (mode === "library") drawPicks();
+    $("fa-review").hidden = !addFlow.items.length && mode !== "manual";
+    $("fa-message").hidden = !addFlow.message;
+    $("fa-message").textContent = addFlow.message;
+    $("fa-items").replaceChildren(...addFlow.items.map(reviewCard));
+    fillMeals($("fa-meal"), addFlow.meal);
+    $("fa-when").value = addFlow.when;
+    $("fa-when").max = localInput(Date.now() + 60000);
+    drawTotal();
+  }
+  $("fa-meal").addEventListener("change", () => { addFlow.meal = $("fa-meal").value; });
+  $("fa-when").addEventListener("change", () => { addFlow.when = $("fa-when").value; });
+  $("fa-manual").addEventListener("click", () => {
+    addFlow.items.push(blankItem());
+    drawAdd();
+    const cards = $("fa-items").querySelectorAll(".review");
+    cards[cards.length - 1]?.querySelector("input")?.focus();
+  });
+
+  $("fa-save").addEventListener("click", async () => {
+    const items = addFlow.items;
+    const missing = items.find((i) => !String(i.name || "").trim() || i.kcal == null || i.kcal === "");
+    if (!items.length) { show($("fa-save-status"), "err", "Není co zapsat."); return; }
+    if (missing) { show($("fa-save-status"), "err", "Každé jídlo potřebuje název a kalorie."); return; }
+    const button = $("fa-save");
+    button.disabled = true;
+    try {
+      const when = $("fa-when").value ? new Date($("fa-when").value) : new Date();
+      await post("api/food/log", { eaten_at: when.toISOString(), meal: $("fa-meal").value,
+        items: items.map(({ open, fromAi, pickKey, uses, last_used, favorite, mine, ...rest }) => rest) });
+      addFlow = { mode: null };
+      leaveSub();
+    } catch (err) {
+      show($("fa-save-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  // --- food: the library tab ---------------------------------------------------------------------
+  const libState = { data: null, filter: stored("lib_filter", "all"), shown: 60 };
+
+  async function loadFoods() {
+    try {
+      libState.data = await api("api/foods");
+      show($("fl-error"), "err", "");
+      drawFoods();
+      if (sub === "add" && addFlow.mode === "library") drawPicks();
+    } catch (err) {
+      show($("fl-error"), "err", err.message);
+    }
+  }
+
+  function foodCard(f) {
+    const b = el("button", { type: "button", className: "choice" },
+      thumb(f.photo), el("div", { className: "choice-main" },
+        el("div", { className: "choice-name" }, ...(f.favorite ? [el("span", { className: "star", textContent: "★ " })] : []), f.name),
+        el("div", { className: "choice-sub", textContent: [f.name_zh, f.brand, f.serving].filter(Boolean).join(" · ") })),
+      el("div", { className: "choice-kcal", title: MACROS_TITLE },
+        el("b", { textContent: kcal(f.kcal) + " kcal" }), f.protein_g != null ? "B " + fmt(f.protein_g, 0) + " g" : ""));
+    b.addEventListener("click", () => go("library/" + f.id));
+    return b;
+  }
+
+  function drawFoods() {
+    const data = libState.data;
+    if (!data) return;
+    const foods = data.foods;
+    // chips: all, favourites, mine, and the places with most items
+    const brands = {};
+    for (const f of foods) if (f.brand) brands[f.brand] = (brands[f.brand] || 0) + 1;
+    const top = Object.entries(brands).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([b]) => b);
+    const filters = [["all", "Vše"], ["favorite", "★ Oblíbené"], ["mine", "Přidal jsem"], ...top.map((b) => ["brand:" + b, b])];
+    if (!filters.some(([k]) => k === libState.filter)) libState.filter = "all";
+    $("fl-chips").replaceChildren(...filters.map(([key, label]) => {
+      const chip = el("button", { className: "chip", textContent: label });
+      chip.setAttribute("aria-pressed", String(key === libState.filter));
+      chip.addEventListener("click", () => { libState.filter = key; keep("lib_filter", key); libState.shown = 60; drawFoods(); });
+      return chip;
+    }));
+    const query = plain($("fl-search").value.trim());
+    const f = libState.filter;
+    const list = foods.filter((x) => (f === "all" || (f === "favorite" && x.favorite) || (f === "mine" && x.mine)
+      || (f.startsWith("brand:") && x.brand === f.slice(6)))
+      && (!query || plain([x.name, x.name_zh, x.brand, x.serving, x.note].join(" ")).includes(query)));
+    $("fl-list").replaceChildren(...list.slice(0, libState.shown).map(foodCard));
+    $("fl-more").hidden = list.length <= libState.shown;
+    $("fl-hint").textContent = !foods.length
+      ? "Knihovna je zatím prázdná. Přidej sem jídla, která jíš často: vyfoť etiketu a Claude opíše hodnoty, nebo je vyplň ručně. Při zapisování z fotky jde jídlo uložit sem jedním zaškrtnutím."
+      : list.length ? `${list.length} z ${foods.length} jídel. Knihovnu sdílí celá domácnost, oblíbené má každý své.`
+        : "Nic takového v knihovně není.";
+  }
+  $("fl-search").addEventListener("input", () => { libState.shown = 60; drawFoods(); });
+  $("fl-more").addEventListener("click", () => { libState.shown += 100; drawFoods(); });
+  $("fl-add").addEventListener("click", () => { itemEdit.prefill = null; go("library/new"); });
+
+  // --- food: a library item (its own screen) ---------------------------------------------------
+  const itemEdit = { food: null, prefill: null, photo: null, source: "manual", opened: null };
+  const ITEM_TEXTS = ["name", "name_zh", "brand", "serving", "note"];
+  $("fi-values").replaceChildren(...NUTRIENTS.map(([key, label, unit, digits]) =>
+    field(label + " (" + unit + ")", el("input", { id: "fi-" + key, type: "number", min: 0, step: digits ? "0.1" : "1", inputMode: "decimal" }))));
+
+  function fillItemForm(values) {
+    for (const key of [...ITEM_TEXTS, "serving_g", ...NUTRIENTS.map(([k]) => k)]) $("fi-" + key).value = values[key] ?? "";
+  }
+
+  function drawItemPhoto() {
+    $("fi-photo").hidden = !itemEdit.photo;
+    if (itemEdit.photo) $("fi-photo").src = photoUrl(itemEdit.photo);
+    $("fi-unphoto").hidden = !itemEdit.photo;
+    const ai = !!aiStatus();
+    $("fi-read").hidden = $("fi-read-hint").hidden = !ai;
+    $("fi-read").disabled = !itemEdit.photo;
+    $("fi-source").textContent = "zdroj: " + (FOOD_SOURCES[itemEdit.source] || "ručně");
+  }
+
+  async function openItem(key) {
+    if (itemEdit.opened === key) return; // the same screen again (e.g. after the photo picker)
+    itemEdit.opened = key;
+    show($("fi-error"), "err", "");
+    show($("fi-status"), "", "");
+    show($("fi-read-status"), "", "");
+    let food = null;
+    if (key !== "new") {
+      if (!libState.data) await loadFoods();
+      food = libState.data?.foods.find((f) => String(f.id) === key) || null;
+      if (!food) {
+        show($("fi-error"), "err", "Tohle jídlo v knihovně není (možná ho někdo smazal).");
+      }
+    }
+    itemEdit.food = food;
+    const values = food || itemEdit.prefill || { serving: "1 porce" };
+    itemEdit.prefill = null;
+    itemEdit.photo = values.photo || null;
+    itemEdit.source = ["label", "estimate"].includes(values.source) ? values.source : food ? food.source : "manual";
+    fillItemForm(values);
+    $("fi-favorite").checked = !!food?.favorite;
+    $("fi-log").hidden = $("fi-delete").hidden = !food;
+    $("fi-title").textContent = food ? "Upravit" : "Nové jídlo";
+    $("fi-meta").textContent = food ? "Přidáno " + dateShort(new Date(food.created_at))
+      + (food.updated_at !== food.created_at ? ", upraveno " + dateShort(new Date(food.updated_at)) : "")
+      + (food.uses ? ". Zapsal sis ho " + food.uses + "×." : ".") : "";
+    drawItemPhoto();
+    if (sub === "item") $("title").textContent = SUBS.item.title();
+  }
+
+  function setItemPhoto(files) {
+    show($("fi-read-status"), "", "Nahrávám fotku…");
+    uploadPhoto(files[0]).then((name) => {
+      itemEdit.photo = name;
+      show($("fi-read-status"), "", "");
+      drawItemPhoto();
+    }).catch((err) => show($("fi-read-status"), "err", err.message));
+  }
+  $("fi-camera").addEventListener("click", () => pickPhotos(true, setItemPhoto));
+  $("fi-gallery").addEventListener("click", () => pickPhotos(false, setItemPhoto));
+  $("fi-unphoto").addEventListener("click", () => { itemEdit.photo = null; drawItemPhoto(); });
+  $("fi-photo").addEventListener("click", () => photoView($("fi-photo").src));
+
+  $("fi-read").addEventListener("click", async () => {
+    const button = $("fi-read");
+    button.disabled = true;
+    button.classList.add("busy");
+    show($("fi-read-status"), "", "Claude čte fotku…");
+    try {
+      const hint = "Jedna položka do knihovny." + ($("fi-name").value ? " Je to: " + $("fi-name").value : "")
+        + ($("fi-brand").value ? ", " + $("fi-brand").value : "");
+      const r = await post("api/food/analyze", { photos: [itemEdit.photo], text: hint });
+      const found = r.items[0];
+      if (!found) throw new Error(r.message || "Claude na fotce jídlo nenašel.");
+      fillItemForm({ ...found, photo: itemEdit.photo });
+      itemEdit.source = found.source === "library" ? "manual" : found.source;
+      drawItemPhoto();
+      show($("fi-read-status"), "ok", (found.source === "label" ? "Opsáno z etikety." : "Odhad, zkontroluj ho.")
+        + (r.items.length > 1 ? " Claude našel víc jídel, vyplnil první." : "") + (found.note ? " " + found.note : ""));
+    } catch (err) {
+      show($("fi-read-status"), "err", err.message);
+    } finally {
+      button.disabled = !itemEdit.photo;
+      button.classList.remove("busy");
+    }
+  });
+
+  function itemValues() {
+    const values = { photo: itemEdit.photo, source: itemEdit.source, favorite: $("fi-favorite").checked };
+    for (const key of ITEM_TEXTS) values[key] = $("fi-" + key).value;
+    for (const key of ["serving_g", ...NUTRIENTS.map(([k]) => k)]) values[key] = $("fi-" + key).value;
+    if (itemEdit.food) values.id = itemEdit.food.id;
+    return values;
+  }
+
+  $("fi-save").addEventListener("click", async () => {
+    if (!$("fi-name").value.trim() || $("fi-kcal").value === "") {
+      show($("fi-status"), "err", "Vyplň aspoň název a kalorie.");
+      return;
+    }
+    const button = $("fi-save");
+    button.disabled = true;
+    try {
+      await post("api/foods/save", itemValues());
+      itemEdit.opened = null;
+      await loadFoods();
+      leaveSub();
+    } catch (err) {
+      show($("fi-status"), "err", err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("fi-delete").addEventListener("click", async () => {
+    if (!confirm("Smazat " + itemEdit.food.name + " z knihovny? Zmizí pro celou domácnost; co už je zapsané v jídelníčku, zůstane.")) return;
+    try {
+      await post("api/foods/delete", { id: itemEdit.food.id });
+      itemEdit.opened = null;
+      await loadFoods();
+      leaveSub();
+    } catch (err) {
+      show($("fi-status"), "err", err.message);
+    }
+  });
+  $("fi-log").addEventListener("click", () => {
+    const f = itemEdit.food;
+    itemEdit.opened = null;
+    startAdd("library", [{ ...f, id: undefined, food_uid: f.uid, source: "library", pickKey: "f" + f.uid, amount: 1, save: false }]);
+    if (!foodState.data) loadFood();
   });
 
   // --- weight: manual entry --------------------------------------------------------------
@@ -1935,7 +2978,7 @@
       for (const h of body.ha_users) select.append(new Option(h.name, h.id));
       select.value = u.suggested;
       select.addEventListener("change", importReady);
-      const label = (u.name || "Neznámé jméno (" + u.id.slice(0, 8) + "…)") + " – vážení: " + u.rows;
+      const label = (u.name || "Neznámé jméno (" + u.id.slice(0, 8) + "…)") + " – záznamů: " + u.rows;
       return el("div", { className: "user" }, field(label, select));
     }));
     if (!body.users.length) $("import-users").append(el("p", { className: "hint", textContent: "Záloha žádné uživatele nemá." }));
@@ -1988,7 +3031,9 @@
         const { v } = await response.json();
         if (seen !== -1 && v !== seen) {
           if (IS_MEMBER) loadWeight();
-          if (IS_MEMBER && homeTab === "activity" && !listView) loadActivities();
+          if (IS_MEMBER && homeTab === "activity" && !sub) loadActivities();
+          if (IS_MEMBER && homeTab === "food" && !sub) loadFood();
+          if (IS_MEMBER && homeTab === "library" && !sub) loadFoods();
           if (settingsLoaded && ["users", "weight", "backup"].includes(settingsTab)) loadSettings().catch(() => {});
           if (settingsTab === "connections") loadConnections();
         }

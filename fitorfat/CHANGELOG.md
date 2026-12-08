@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+- **Jídelníček:** **Přidat jídlo** nabídne fotku, popis textem, oblíbené a knihovnu, nebo ruční zápis.
+  Z fotky (jídlo, etiketa 營養標示, menu) nebo popisu pozná jídlo Claude: z etikety hodnoty opíše,
+  u jídla bez etikety je odhadne i s rozpětím. Zná tchajwanské pouliční jídlo, 7-Eleven a FamilyMart
+  i čajovny. Před zápisem jde u každé položky upravit porce a hodnoty. Sleduje se energie, bílkoviny,
+  tuky, sacharidy, cukry, vláknina a sodík. Dny po jídlech s dlaždicemi; klepnutím jde zápis upravit
+  nebo smazat.
+- **Knihovna jídel** pro celou domácnost: karty s fotkou, hledání česky i čínsky, filtry podle obchodu,
+  vlastní oblíbené. Jídlo do ní jde uložit při zapisování, z fotky etikety nebo ručně.
+- V energetické bilanci nová dlaždice **Zapsáno**: průměr ze dnů se zápisem a jak se liší od příjmu
+  odhadnutého z váhy.
+- Nová volba `anthropic_api_key` (API klíč Claude). Bez ní jde jídlo zapisovat ručně a z knihovny.
+- Záloha a export obsahují jídla, knihovnu i fotky.
+
 ## 0.5.0
 
 - **Energetická bilance:** v záložce Váha nová karta, která ze změny trendu váhy za 28 dní
