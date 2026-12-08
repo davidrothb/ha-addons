@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Oprava: verze 0.6.0 se v Home Assistantu nesestavila (soubor food.py chyběl v sestavení).
+
 ## 0.6.0
 
 - **Jídelníček:** **Přidat jídlo** nabídne fotku, popis textem, oblíbené a knihovnu, nebo ruční zápis.
