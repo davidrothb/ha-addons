@@ -250,13 +250,18 @@ def forget_garmin(store, user_id: str) -> None:
     ])
 
 
+def days_for(store, user_id: str, since: str = "") -> dict:
+    """{date: the day's calories and steps} from the best source that has the day, since a date."""
+    days = {}
+    rank = {s: i for i, s in enumerate(SOURCE_ORDER)}
+    rows = store.rows("SELECT * FROM daily_activity WHERE user_id = ? AND date >= ?", (user_id, since))
+    for row in sorted(rows, key=lambda r: rank.get(r["source"], 99), reverse=True):  # the best source last, so it wins
+        days[row["date"]] = {k: row[k] for k in ("active_kcal", "total_kcal", "bmr_kcal", "steps", "step_goal", "distance_m")}
+        days[row["date"]]["source"] = row["source"]
+    return days
+
+
 def for_page(store, user_id: str) -> dict:
     """Everything the Aktivity tab shows: merged activities and the days' calories and steps."""
     rows = store.rows("SELECT * FROM activities WHERE user_id = ? ORDER BY started_at", (user_id,))
-    days = {}
-    rank = {s: i for i, s in enumerate(SOURCE_ORDER)}
-    for row in sorted(store.rows("SELECT * FROM daily_activity WHERE user_id = ?", (user_id,)),
-                      key=lambda r: rank.get(r["source"], 99), reverse=True):  # the best source last, so it wins
-        days[row["date"]] = {k: row[k] for k in ("active_kcal", "total_kcal", "bmr_kcal", "steps", "step_goal", "distance_m")}
-        days[row["date"]]["source"] = row["source"]
-    return {"activities": merge(rows), "days": days, "today": datetime.now(TZ).date().isoformat()}
+    return {"activities": merge(rows), "days": days_for(store, user_id), "today": datetime.now(TZ).date().isoformat()}

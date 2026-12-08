@@ -47,6 +47,7 @@ HERE = Path(__file__).parent
 PAGE = HERE / "index.html"
 ADMIN_GROUP = "system-admin"
 CACHE_SECONDS = 60
+BALANCE_DAYS = 28  # the energy balance looks at the last four weeks
 MAX_UPLOAD = 200 * 1024 * 1024  # an imported backup ZIP (photos will make them bigger later)
 WAIT_SECONDS = 25  # how long /api/wait holds a request open when nothing changes
 SEXES = ("male", "female")
@@ -109,7 +110,7 @@ def number_or_none(value, low: float, high: float, digits: int = 1) -> float | N
 
 
 # A member edits their own profile; the admin decides whose scale weigh-ins are whose.
-OWN_PROFILE_KEYS = ("sex", "birth_date", "height_cm", "goal_weight_kg", "notify")
+OWN_PROFILE_KEYS = ("sex", "birth_date", "height_cm", "goal_weight_kg", "goal_pace_kg_week", "notify")
 MAPPING_KEYS = ("person", "scale_person")
 
 
@@ -132,6 +133,8 @@ def clean_profile(entry: dict) -> dict:
         "birth_date": birth,
         "height_cm": number_or_none(entry.get("height_cm"), 100, 250),
         "goal_weight_kg": number_or_none(entry.get("goal_weight_kg"), 30, 300),
+        # how fast toward the goal (kg a week) for the calorie advice; none = the page's default 0.5
+        "goal_pace_kg_week": number_or_none(entry.get("goal_pace_kg_week"), 0.1, 1.5, 2),
         # notify service for a notification after each new weigh-in from the scale; "" = none
         "notify": service if notify.SERVICE_RE.fullmatch(service) else "",
     }
@@ -855,10 +858,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         app = self.app
         profile = app.settings["profiles"].get(user["id"], {})
+        today = datetime.now(TZ).date()
         self.send_json(200, {
             "weighins": app.store.weighins(user["id"]),
             "goal_weight_kg": profile.get("goal_weight_kg"),
+            "goal_pace_kg_week": profile.get("goal_pace_kg_week"),
             "height_cm": profile.get("height_cm"),
+            # the days' calories for the energy balance (the last BALANCE_DAYS before today count)
+            "days": activities.days_for(app.store, user["id"], (today - timedelta(days=BALANCE_DAYS + 7)).isoformat()),
+            "today": today.isoformat(),
             "v": app.data_version,
         })
 

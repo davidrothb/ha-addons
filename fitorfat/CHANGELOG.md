@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- **Energetická bilance:** v záložce Váha nová karta, která ze změny trendu váhy za 28 dní
+  (7 700 kcal na kilo) spočítá denní přebytek nebo deficit. S Garminem ukáže i průměrný denní výdej,
+  odhad skutečného příjmu a kolik jíst denně méně nebo více, abyste hubli nebo přibírali zvoleným
+  tempem. Když by doporučený příjem klesl pod bazální metabolismus, karta upozorní.
+- V profilu nová volba **Tempo k cíli** (0,25 až 1 kg za týden, výchozí 0,5).
+- Dlaždice Tempo ukáže hodnotu už po 2 týdnech vážení. Dřív čekala na celé 4 týdny historie.
+
 ## 0.4.1
 
 - **Oznámení po vážení:** v profilu si každý vybere telefon (aplikace Home Assistant) nebo jinou službu

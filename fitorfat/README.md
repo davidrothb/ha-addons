@@ -27,7 +27,7 @@ Ozubené kolečko v horní liště otevře nastavení. Každý uživatel FitOrFa
 správci navíc ty společné:
 
 - **Profil** (každý sám sobě): pohlaví, datum narození a výška (pro výpočet bazálního metabolismu,
-  když ho váha nepošle) a cílová váha. S připojeným Garminem je doplní tlačítko **Načíst z Garminu**
+  když ho váha nepošle), cílová váha a tempo k cíli (pro energetickou bilanci). S připojeným Garminem je doplní tlačítko **Načíst z Garminu**
   (pohlaví, datum narození, výška; uloží se až tlačítkem Uložit profil). **Oznámení po vážení:** výběr
   telefonu (aplikace Home Assistant, `notify.mobile_app_…`, případně jiná služba `notify`), na který
   přijde oznámení po každém novém vážení, viz níže; **Vyzkoušet** pošle zkušební. Pod tím, která osoba
@@ -73,6 +73,8 @@ doplněná z historie, ručně přidaná a nepřiřazená oznámení neposílaj�
   nebo vypnutý. Volby si stránka pamatuje.
 - Dlaždice: trend, změna trendu za období, tempo v kg/týden za poslední 4 týdny a kolik zbývá do
   cílové váhy, s odhadem kdy (když tempo míří k cíli).
+- **Energetická bilance** (viz níže): denní deficit nebo přebytek, výdej z Garminu, odhad příjmu
+  a kolik jíst jinak, abyste šli k cíli zvoleným tempem.
 - Graf pro každou vybranou veličinu: body jsou měření, čára trend, u váhy i cíl. Klepnutím nebo
   najetím se ukáže hodnota a trend v daném dni.
 - Karta **Měření** s počtem za období a posledním vážením. Klepnutí otevře seznam měření na
@@ -82,6 +84,20 @@ doplněná z historie, ručně přidaná a nepřiřazená oznámení neposílaj�
 
 Trend je exponenciální klouzavý průměr, který bere ohled na mezery mezi váženími: týdenní reaguje
 rychleji, měsíční ukazuje dlouhodobý směr a tlumí výkyvy z vody a jídla.
+
+**Energetická bilance** počítá se změnou trendu váhy za posledních 28 dní a pravidlem 1 kg ≈ 7 700
+kcal. Například trend −0,5 kg/týden znamená deficit asi 550 kcal denně. Potřebuje aspoň 4 vážení
+za 28 dní rozložená aspoň přes 2 týdny (s kratší historií počítá od prvního vážení) a poslední
+vážení ne starší než 10 dní.
+
+- **Výdej:** průměrný denní výdej z Garminu za celé dny v tomtéž období (aspoň 7 dní).
+- **Odhad příjmu:** výdej plus bilance.
+- **K cíli:** o kolik kcal denně jíst méně nebo více, abyste šli k cílové váze tempem z profilu
+  (**Tempo k cíli**, výchozí 0,5 kg/týden). Do 0,3 kg od cíle radí cíl udržet.
+
+Rada K cíli vychází jen ze změny váhy, takže na přesnosti Garminu nezávisí. Výdej z hodinek bývá
+nadhodnocený, proto je odhad příjmu jen orientační. Když by doporučený příjem klesl pod bazální
+metabolismus, karta upozorní.
 
 ## Garmin Connect
 

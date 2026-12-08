@@ -111,6 +111,10 @@
   .tile-value { font-size: 26px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
   .tile-value small { font-size: 15px; font-weight: 400; color: var(--muted); }
   .tile-sub { font-size: 13px; color: var(--muted); }
+  .tile-warn { font-size: 13px; color: var(--err); margin-top: 4px; }
+  /* inside the balance card the tiles are plain cells, not cards in a card */
+  #balance .tiles { gap: 16px 20px; }
+  #balance .tile { background: none; box-shadow: none; padding: 0; border-radius: 0; }
   .chart-card { padding: 16px 12px 8px; }
   .chart-card h3 { margin: 0 4px 4px; font-size: 16px; }
   .chart-card h3 small { font-weight: 400; color: var(--muted); }
@@ -263,6 +267,14 @@
         </div>
       </section>
       <div class="tiles" id="tiles"></div>
+      <section id="balance" class="form" aria-labelledby="balance-title">
+        <div>
+          <h3 id="balance-title">Energetická bilance</h3>
+          <p class="hint">Poslední 4 týdny: kolik kalorií denně ti chybí nebo přebývá podle změny váhy.</p>
+        </div>
+        <div class="tiles" id="balance-tiles"></div>
+        <p class="hint" id="balance-foot"></p>
+      </section>
       <div id="charts" class="form"></div>
       <a id="list-open" class="nav-card" href="#weight/list">
         <div class="measure-main">
@@ -371,6 +383,14 @@
           <input id="p-goal" type="number" min="30" max="300" step="0.1" inputmode="decimal">
         </label>
       </div>
+      <label class="field">Tempo k cíli
+        <select id="p-pace">
+          <option value="0.25">0,25 kg týdně (pozvolna)</option>
+          <option value="0.5">0,5 kg týdně</option>
+          <option value="0.75">0,75 kg týdně</option>
+          <option value="1">1 kg týdně (rychle)</option>
+        </select>
+      </label>
       <label class="field">Oznámení po vážení
         <span class="with-button">
           <select id="p-notify"><option value="">Neposílat</option></select>
@@ -783,17 +803,25 @@
       el("div", { className: "tile-sub", textContent: sub || "" }));
   }
 
+  /** The weight trend now and its pace (kg a week) over the last 4 weeks, or since the first
+   *  weigh-in when the history is shorter; perWeek is null when that is less than two weeks (one
+   *  noisy day would swing it). The Tempo tile and the energy balance share it. */
+  function weightPace(points, tau) {
+    const trend = trendOf(points, tau);
+    const now = trend[trend.length - 1];
+    const from = trendAt(trend, now.t - 28 * DAY) || trend[0];
+    const perWeek = now.t - from.t >= 14 * DAY ? (now.v - from.v) / ((now.t - from.t) / (7 * DAY)) : null;
+    return { trend, now, perWeek };
+  }
+
   function drawTiles() {
     const points = seriesOf("weight_kg");
     if (!points.length) { $("tiles").replaceChildren(); return; }
     const tau = Number(state.trend) || 7;
-    const trend = trendOf(points, tau);
+    const { trend, now, perWeek } = weightPace(points, tau);
     const last = points[points.length - 1];
-    const now = trend[trend.length - 1];
     const startT = rangeStart();
     const atStart = trendEntry(trend, startT, tau);
-    const monthAgo = trendAt(trend, now.t - 28 * DAY);
-    const perWeek = monthAgo && now.t - monthAgo.t > 7 * DAY ? (now.v - monthAgo.v) / ((now.t - monthAgo.t) / (7 * DAY)) : null;
     const tiles = [
       tile("Trend", fmt(now.v), "kg", "poslední vážení " + fmt(last.v) + " kg, " + dateShort(new Date(last.t))),
       tile("Za období", atStart ? signed(now.v - atStart.v) : "–", "kg", "změna trendu za zvolené období"),
@@ -813,6 +841,91 @@
       tiles.push(tile("Měření", String(points.filter((p) => p.t >= startT).length), "", "za zvolené období"));
     }
     $("tiles").replaceChildren(...tiles);
+  }
+
+  // --- weight: energy balance ------------------------------------------------------------
+  // 1 kg of body weight ≈ 7 700 kcal (fat tissue; a rough rule, good over weeks, not days).
+  const KCAL_PER_KG = 7700;
+  const BALANCE_DAYS = 28;
+  const DEFAULT_PACE = 0.5;
+  const round10 = (n) => Math.round(n / 10) * 10;
+
+  /** The numbers behind the balance card (null where data is missing):
+   *  balance – kcal a day below (−) or above (+) what keeps the weight, from the trend's pace;
+   *  burn, active, bmr – Garmin's daily averages over the complete days of the last 4 weeks;
+   *  goal – the change of daily intake that turns the current pace into the chosen pace to the goal. */
+  function energyBalance(data, points, tau) {
+    const out = { balance: null, perWeek: null, burn: null, active: null, bmr: null, days: 0, weighins: 0, goal: null };
+    const today = new Date(data.today + "T12:00");
+    const first = new Date(today.getTime() - BALANCE_DAYS * DAY).toISOString().slice(0, 10);
+    const days = Object.entries(data.days || {}).filter(([d, v]) => d >= first && d < data.today && v.total_kcal != null);
+    if (days.length >= 7) {
+      const avg = (key) => {
+        const values = days.map(([, v]) => v[key]).filter((x) => x != null);
+        return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+      };
+      Object.assign(out, { burn: avg("total_kcal"), active: avg("active_kcal"), bmr: avg("bmr_kcal"), days: days.length });
+    }
+    if (!points.length) return out;
+    const { now, perWeek } = weightPace(points, tau);
+    out.weighins = points.filter((p) => p.t >= Date.now() - BALANCE_DAYS * DAY).length;
+    const fresh = Date.now() - points[points.length - 1].t <= 10 * DAY;
+    if (perWeek == null || !fresh || out.weighins < 4) return out;
+    out.perWeek = perWeek;
+    out.balance = perWeek * KCAL_PER_KG / 7;
+    const goal = data.goal_weight_kg;
+    if (goal) {
+      const left = goal - now.v;
+      const pace = left > 0.3 ? 1 : left < -0.3 ? -1 : 0;
+      const kgWeek = pace * (data.goal_pace_kg_week || DEFAULT_PACE);
+      const target = kgWeek * KCAL_PER_KG / 7;
+      out.goal = { goal, kgWeek, target, change: target - out.balance,
+        intake: out.burn == null ? null : out.burn + target };
+    }
+    return out;
+  }
+
+  function drawBalance() {
+    const tau = Number(state.trend) || 7;
+    const b = energyBalance(state.data, seriesOf("weight_kg"), tau);
+    const tiles = [];
+    if (b.balance == null) {
+      tiles.push(tile("Bilance", "–", "", "potřeba aspoň 4 vážení za 4 týdny v rozpětí 2 týdnů, poslední ne starší než 10 dní"));
+    } else {
+      const word = Math.abs(b.balance) < 50 ? "zhruba vyrovnaná" : b.balance < 0 ? "deficit" : "přebytek";
+      tiles.push(tile("Bilance", signed(round10(b.balance), 0), "kcal/den",
+        word + ", trend " + signed(b.perWeek, 2) + " kg/týden"));
+    }
+    if (b.burn != null) {
+      tiles.push(tile("Výdej", fmt(round10(b.burn), 0), "kcal/den",
+        "průměr z Garminu za " + b.days + " dní" + (b.active != null ? ", aktivně " + fmt(round10(b.active), 0) : "")));
+      if (b.balance != null) {
+        tiles.push(tile("Odhad příjmu", fmt(round10(b.burn + b.balance), 0), "kcal/den", "výdej + bilance"));
+      }
+    } else {
+      tiles.push(tile("Výdej", "–", "", "denní kalorie z Garminu (Nastavení → Propojení)"));
+    }
+    if (!state.data.goal_weight_kg) {
+      tiles.push(tile("K cíli", "–", "", "nastav cílovou váhu v profilu"));
+    } else if (b.goal) {
+      const g = b.goal;
+      const change = round10(g.change);
+      const aim = g.kgWeek === 0 ? "udržet " + fmt(g.goal) + " kg"
+        : signed(g.kgWeek, 2) + " kg/týden k " + fmt(g.goal) + " kg";
+      let sub = (Math.abs(change) < 50 ? "drž to" : change < 0 ? "jez méně" : "jez více") + ", " + aim;
+      if (g.intake != null) sub += ", tj. asi " + fmt(round10(g.intake), 0) + " kcal/den";
+      const t = tile("K cíli", Math.abs(change) < 50 ? "0" : signed(change, 0), "kcal/den", sub);
+      if (g.intake != null && b.bmr != null && g.intake < b.bmr) {
+        t.append(el("div", { className: "tile-warn",
+          textContent: "Pod bazálním metabolismem (" + fmt(round10(b.bmr), 0) + "), zvol v profilu pomalejší tempo." }));
+      }
+      tiles.push(t);
+    } else {
+      tiles.push(tile("K cíli", "–", "", "až bude známa bilance"));
+    }
+    $("balance-tiles").replaceChildren(...tiles);
+    $("balance-foot").textContent = "1 kg ≈ 7 700 kcal. Bilance a rada K cíli vycházejí jen ze změny váhy; výdej z Garminu"
+      + " bývá nadhodnocený, proto je odhad příjmu orientační. Přesný bude se zapisováním jídla.";
   }
 
   // --- weight: charts (one per measure, one axis each) -------------------------------
@@ -1046,6 +1159,7 @@
     if (!has) return;
     drawChips();
     drawTiles();
+    drawBalance();
     drawCharts();
     drawListCard();
   }
@@ -1263,6 +1377,8 @@
       $("p-birth").max = new Date().toISOString().slice(0, 10);
       $("p-height").value = p.height_cm ?? "";
       $("p-goal").value = p.goal_weight_kg ?? "";
+      $("p-pace").value = String(p.goal_pace_kg_week ?? DEFAULT_PACE);
+      if (!$("p-pace").value) $("p-pace").value = String(DEFAULT_PACE);
       fillNotify(data.notify_services || [], p.notify || "");
       api("api/connections").then((c) => { $("p-garmin").hidden = c.garmin?.status !== "connected"; }).catch(() => {});
       info($("p-scale"), [
@@ -1310,7 +1426,8 @@
     button.disabled = true;
     try {
       await post("api/profile", { sex: $("p-sex").value, birth_date: $("p-birth").value,
-        height_cm: $("p-height").value, goal_weight_kg: $("p-goal").value, notify: $("p-notify").value });
+        height_cm: $("p-height").value, goal_weight_kg: $("p-goal").value, goal_pace_kg_week: $("p-pace").value,
+        notify: $("p-notify").value });
       show($("p-status"), "ok", "Uloženo.");
       await loadProfile();
       if (IS_MEMBER) loadWeight();
