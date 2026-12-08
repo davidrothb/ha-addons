@@ -113,7 +113,7 @@ def number_or_none(value, low: float, high: float, digits: int = 1) -> float | N
 
 
 # A member edits their own profile; the admin decides whose scale weigh-ins are whose.
-OWN_PROFILE_KEYS = ("sex", "birth_date", "height_cm", "goal_weight_kg", "goal_pace_kg_week", "notify")
+OWN_PROFILE_KEYS = ("sex", "birth_date", "height_cm", "goal_weight_kg", "goal_fat_percent", "goal_pace_kg_week", "notify")
 MAPPING_KEYS = ("person", "scale_person")
 
 
@@ -136,6 +136,7 @@ def clean_profile(entry: dict) -> dict:
         "birth_date": birth,
         "height_cm": number_or_none(entry.get("height_cm"), 100, 250),
         "goal_weight_kg": number_or_none(entry.get("goal_weight_kg"), 30, 300),
+        "goal_fat_percent": number_or_none(entry.get("goal_fat_percent"), 3, 60),
         # how fast toward the goal (kg a week) for the calorie advice; none = the page's default 0.5
         "goal_pace_kg_week": number_or_none(entry.get("goal_pace_kg_week"), 0.1, 1.5, 2),
         # notify service for a notification after each new weigh-in from the scale; "" = none
@@ -851,7 +852,11 @@ class Handler(BaseHTTPRequestHandler):
         since = self.query().get("from", "")
         if not DATE_RE.fullmatch(since):
             since = (datetime.now(TZ).date() - timedelta(days=30)).isoformat()
-        self.send_json(200, self.app.food.for_page(user["id"], since))
+        body = self.app.food.for_page(user["id"], since)
+        # each day's burn from Garmin (and the 4 weeks before, for the average burn)
+        start = (date.fromisoformat(min(since, body["today"])) - timedelta(days=BALANCE_DAYS)).isoformat()
+        body["days"] = activities.days_for(self.app.store, user["id"], start)
+        self.send_json(200, body)
 
     def get_foods(self, user: dict) -> None:
         """The household's food library, with the caller's favourites."""
@@ -982,6 +987,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {
             "weighins": app.store.weighins(user["id"]),
             "goal_weight_kg": profile.get("goal_weight_kg"),
+            "goal_fat_percent": profile.get("goal_fat_percent"),
             "goal_pace_kg_week": profile.get("goal_pace_kg_week"),
             "height_cm": profile.get("height_cm"),
             # the days' calories for the energy balance (the last BALANCE_DAYS before today count)

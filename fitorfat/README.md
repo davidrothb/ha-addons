@@ -28,7 +28,7 @@ Ozubené kolečko v horní liště otevře nastavení. Každý uživatel FitOrFa
 správci navíc ty společné:
 
 - **Profil** (každý sám sobě): pohlaví, datum narození a výška (pro výpočet bazálního metabolismu,
-  když ho váha nepošle), cílová váha a tempo k cíli (pro energetickou bilanci). S připojeným Garminem je doplní tlačítko **Načíst z Garminu**
+  když ho váha nepošle), cílová váha, cílový tělesný tuk a tempo k cílové váze (pro energetickou bilanci a jídelníček). S připojeným Garminem je doplní tlačítko **Načíst z Garminu**
   (pohlaví, datum narození, výška; uloží se až tlačítkem Uložit profil). **Oznámení po vážení:** výběr
   telefonu (aplikace Home Assistant, `notify.mobile_app_…`, případně jiná služba `notify`), na který
   přijde oznámení po každém novém vážení, viz níže; **Vyzkoušet** pošle zkušební. Pod tím, která osoba
@@ -73,10 +73,11 @@ doplněná z historie, ručně přidaná a nepřiřazená oznámení neposílaj�
 - Nahoře období, výběr veličin (jen ty, pro které jsou data) a trend: týdenní, měsíční (dlouhodobý)
   nebo vypnutý. Volby si stránka pamatuje.
 - Dlaždice: trend, změna trendu za období, tempo v kg/týden za poslední 4 týdny a kolik zbývá do
-  cílové váhy, s odhadem kdy (když tempo míří k cíli).
+  cílové váhy, s odhadem kdy (když tempo míří k cíli). S cílovým tělesným tukem i **Tuk do cíle**
+  (kolik procent zbývá, tempo a odhad kdy).
 - **Energetická bilance** (viz níže): denní deficit nebo přebytek, výdej z Garminu, odhad příjmu
   a kolik jíst jinak, abyste šli k cíli zvoleným tempem.
-- Graf pro každou vybranou veličinu: body jsou měření, čára trend, u váhy i cíl. Klepnutím nebo
+- Graf pro každou vybranou veličinu: body jsou měření, čára trend, u váhy a tělesného tuku i cíl. Klepnutím nebo
   najetím se ukáže hodnota a trend v daném dni.
 - Karta **Měření** s počtem za období a posledním vážením. Klepnutí otevře seznam měření na
   vlastní obrazovce (nejnovější nahoře, vlastní výběr období, šipka zpět). **Smazat** vážení skryje;
@@ -94,7 +95,7 @@ vážení ne starší než 10 dní.
 - **Výdej:** průměrný denní výdej z Garminu za celé dny v tomtéž období (aspoň 7 dní).
 - **Odhad příjmu:** výdej plus bilance.
 - **K cíli:** o kolik kcal denně jíst méně nebo více, abyste šli k cílové váze tempem z profilu
-  (**Tempo k cíli**, výchozí 0,5 kg/týden). Do 0,3 kg od cíle radí cíl udržet.
+  (**Tempo k cílové váze**, výchozí 0,5 kg/týden). Do 0,3 kg od cíle radí cíl udržet.
 
 Rada K cíli vychází jen ze změny váhy, takže na přesnosti Garminu nezávisí. Výdej z hodinek bývá
 nadhodnocený, proto je odhad příjmu jen orientační. Když by doporučený příjem klesl pod bazální
@@ -196,7 +197,9 @@ vláknina a sodík.
   s výživovými hodnotami (營養標示) nebo menu, nepovinně s doplněním („velká porce“, „半糖“). Claude
   z etikety hodnoty opíše (počítá i s 每一份量 a 本包裝含 N 份, výchozí je celé balení), u jídla bez
   etikety je odhadne i s rozpětím. Zná tchajwanské pouliční jídlo, jídlo ze 7-Eleven a FamilyMart
-  i nápoje z čajoven (cukr, velikost, přísady).
+  i nápoje z čajoven (cukr, velikost, přísady). Obrázkem jídla se stane fotka, na které je jídlo
+  (ne etiketa ani menu); u každé položky jde při kontrole vybrat jinou z poslaných fotek, vyfotit
+  novou nebo nechat bez fotky. Tak jde poslat etiketu na přečtení a v knihovně mít fotku celého jídla.
 - **Popsat:** totéž z textu, česky, anglicky i čínsky („雞排 a 半糖珍奶“).
 - **Oblíbené:** oblíbená jídla z knihovny, nedávno snědená a hledání v knihovně; klepnutí přidá.
 - **Ručně:** název a hodnoty sám.
@@ -205,16 +208,21 @@ Pak se všechno ukáže ke kontrole: u každé položky porce (−/+), hodnoty k
 knihovny** (u opsané etikety předvyplněné). Claude dostává i seznam knihovny, takže jídlo, které
 už v ní je, pozná a vezme jeho hodnoty. Nakonec druh jídla (snídaně, oběd, večeře, svačina) a čas.
 
-V Jídelníčku jsou dlaždice (dnes, bílkoviny, průměr za den a bílkoviny na kg váhy) a dny po jídlech.
-Když je v profilu cílová váha a energetická bilance je známá, dlaždice Dnes ukáže, kolik zbývá do
-příjmu, se kterým půjdete k cíli zvoleným tempem. Klepnutí na zapsané jídlo změní porci, druh, čas,
+V Jídelníčku je nahoře karta **Dnes**: snědeno, výdej z Garminu (celkový denní, klid + pohyb)
+a bilance (snědeno − výdej), pruh s ryskou u příjmu, se kterým půjdete k cílové váze tempem
+z profilu, a verdikt **na cíli** (±100 kcal), **zbývá** nebo **přes cíl**. Dokud den neskončí,
+počítá se výdej jako obvyklý den za poslední 4 týdny (nebo víc, když už ho Garmin ukazuje víc).
+Bez cílové váhy je cílem váhu udržet. Každý den v seznamu má stejný řádek (výdej · bilance · verdikt).
+Dlaždice: průměr za den, průměrná bilance za celé dny se zápisem, bílkoviny dnes a za den (i na kg
+váhy). Bez Garminu karta Dnes jen řekne, kde ho připojit. Klepnutí na zapsané jídlo změní porci, druh, čas,
 uloží ho do knihovny nebo ho smaže. V záložce Váha přibude v energetické bilanci **Zapsáno**
 (průměr ze dnů se zápisem, od 3 dnů) s porovnáním s odhadem příjmu z váhy: když je zápis o hodně
 nižší, část jídla chybí nebo je podhodnocená.
 
 Knihovna: hledání (česky, čínsky, podle obchodu), filtry Oblíbené, Přidal jsem a podle obchodů.
 U jídla fotka, názvy, obchod nebo stánek, porce, hodnoty, poznámka a hvězdička oblíbené (každý má
-svoje). **Vyplnit z fotky (Claude)** opíše etiketu z fotky jídla. Zapsaný jídelníček si drží vlastní
+svoje). **Vyfotit etiketu** / **Etiketa z galerie** pošle Claudovi fotku etikety (z galerie i víc, nejvýš 4) jen k přečtení,
+obrázkem jídla zůstane jeho fotka; **Odhadnout z fotky jídla** odhadne hodnoty z obrázku jídla. Zapsaný jídelníček si drží vlastní
 kopii hodnot, takže úprava nebo smazání v knihovně nic zapsaného nezmění.
 
 **Claude:** API klíč z [Claude Console](https://console.anthropic.com) (API keys) do volby

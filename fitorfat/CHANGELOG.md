@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0
+
+- **Snědeno vs. výdej:** v Jídelníčku nahoře karta **Dnes** se snědeným, výdejem z Garminu, bilancí
+  a pruhem k cíli: na cíli, kolik zbývá, nebo o kolik je den přes. Cíl je bilance, se kterou jdete
+  k cílové váze tempem z profilu (bez cíle udržet váhu). Stejný verdikt má každý den v seznamu
+  a nová dlaždice **Bilance za den** ukáže průměr. Dlaždice Dnes je pryč, přešla do karty.
+- **Cílový tělesný tuk** v profilu: dlaždice **Tuk do cíle** s tempem a odhadem kdy, cíl i v grafu
+  tělesného tuku.
+- **Fotka jídla zvlášť od fotky na rozpoznání:** Claude vybere za obrázek fotku, na které je jídlo
+  (etiketa ani menu jím nebudou). Při kontrole jde u každé položky vybrat jinou z poslaných fotek,
+  vyfotit novou nebo nechat bez fotky. V knihovně **Vyfotit etiketu** / **Etiketa z galerie** jen
+  přečte etiketu (i z víc fotek, třeba přední strana a tabulka) a fotka jídla zůstane. Kde jde jen
+  jedna fotka (obrázek jídla), galerie nedovolí vybrat víc.
+
 ## 0.6.1
 
 - Oprava: verze 0.6.0 se v Home Assistantu nesestavila (soubor food.py chyběl v sestavení).

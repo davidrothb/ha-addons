@@ -107,6 +107,7 @@
   .key-line { width: 16px; height: 2px; border-radius: 1px; background: var(--accent); }
   .key-goal { width: 16px; height: 0; border-top: 1px solid var(--muted); }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .tile { background: var(--card); border-radius: 16px; padding: 14px 16px; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
   .tile-label { font-size: 13px; color: var(--muted); }
   .tile-value { font-size: 26px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
@@ -282,6 +283,28 @@
   .busy::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 8px; vertical-align: -1px;
     border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  /* eaten vs. burned: the bar is what was eaten, the mark the intake that keeps to the goal */
+  .figure { display: grid; gap: 0; }
+  .figure span { font-size: 13px; color: var(--muted); }
+  .figure b { font-size: 20px; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .figure small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .meter { position: relative; height: 10px; border-radius: 5px; background: var(--grid); }
+  .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--accent); }
+  .meter.over i { background: var(--err); }
+  .meter b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); }
+  .verdict { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); margin: -2px 0 4px; }
+  .verdict .ok, .pill.ok { color: var(--ok); }
+  .verdict .err, .pill.err { color: var(--err); }
+  .pill.ok, .pill.err { border-color: currentColor; }
+  .photo-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .photo-pick > span { font-size: 13px; color: var(--muted); margin-right: 2px; }
+  .pick-shot {
+    width: 44px; height: 44px; padding: 0; border-radius: 8px; border: 2px solid var(--line); background: var(--line);
+    overflow: hidden; cursor: pointer; color: var(--text); font: inherit; font-size: 12px; display: grid; place-items: center;
+  }
+  .pick-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pick-shot[aria-pressed="true"] { border-color: var(--accent); }
+  .pick-shot svg { width: 20px; height: 20px; fill: var(--text); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -409,6 +432,12 @@
         <button data-range="365">Rok</button>
       </div>
     </section>
+    <section id="food-today" class="form" aria-labelledby="ft-title">
+      <div class="card-head"><h3 id="ft-title">Dnes</h3><span id="ft-pill" class="pill" hidden></span></div>
+      <div class="grid3" id="ft-numbers"></div>
+      <div class="meter" id="ft-meter" hidden><i></i><b></b></div>
+      <p class="hint" id="ft-text"></p>
+    </section>
     <div class="tiles" id="food-tiles"></div>
     <div id="food-days" class="form"></div>
     <button id="food-more" class="secondary" hidden>Zobrazit další dny</button>
@@ -486,7 +515,8 @@
     </label>
     <button id="fa-analyze" class="primary">Rozpoznat</button>
     <p class="hint">Vyfoť jídlo, etiketu s výživovými hodnotami (營養標示) nebo menu. Víc fotek může být
-      jedno jídlo z více stran, nebo jídlo a jeho etiketa.</p>
+      jedno jídlo z více stran, nebo jídlo a jeho etiketa. Obrázkem jídla se stane fotka, na které je jídlo
+      (ne etiketa); u každého jídla ji pak můžeš změnit nebo vyfotit jinou.</p>
   </section>
   <section id="fa-text-step" class="form" hidden>
     <label class="field">Co jsi jedl (česky, anglicky i čínsky)
@@ -526,9 +556,16 @@
       <button id="fi-gallery" class="secondary">Z galerie</button>
       <button id="fi-unphoto" class="secondary" hidden>Odebrat fotku</button>
     </div>
-    <button id="fi-read" class="secondary" hidden>Vyplnit z fotky (Claude)</button>
-    <p class="hint" id="fi-read-hint" hidden>Vyfoť etiketu s výživovými hodnotami (營養標示) a Claude hodnoty opíše,
-      u jídla bez etikety je odhadne.</p>
+    <div id="fi-ai" class="form" hidden>
+      <div class="buttons">
+        <button id="fi-label-camera" class="secondary">Vyfotit etiketu</button>
+        <button id="fi-label-gallery" class="secondary">Etiketa z galerie</button>
+        <button id="fi-read" class="secondary">Odhadnout z fotky jídla</button>
+      </div>
+      <p class="hint">Claude opíše hodnoty z etikety (營養標示), z galerie jde vybrat i víc fotek (třeba přední strana
+        a tabulka); fotka etikety se jen přečte a obrázkem jídla zůstane
+        fotka nahoře. Bez etikety hodnoty odhadne z fotky jídla.</p>
+    </div>
     <div id="fi-read-status" class="status" role="status"></div>
   </section>
   <section class="form">
@@ -625,7 +662,8 @@
     <section class="form">
       <div class="card-head"><h3>Můj profil</h3><button id="p-garmin" class="secondary" hidden>Načíst z Garminu</button></div>
       <p class="hint">Výška, datum narození a pohlaví poslouží k výpočtu bazálního metabolismu, když ho váha
-        nepošle. Cílová váha se ukáže v grafu.</p>
+        nepošle. Cílová váha a cílový tělesný tuk se ukážou v grafech; z cílové váhy a tempa vychází denní cíl
+        v Jídelníčku.</p>
       <div class="row2">
         <label class="field">Pohlaví
           <select id="p-sex"><option value="">—</option><option value="male">Muž</option><option value="female">Žena</option></select>
@@ -642,14 +680,19 @@
           <input id="p-goal" type="number" min="30" max="300" step="0.1" inputmode="decimal">
         </label>
       </div>
-      <label class="field">Tempo k cíli
-        <select id="p-pace">
-          <option value="0.25">0,25 kg týdně (pozvolna)</option>
-          <option value="0.5">0,5 kg týdně</option>
-          <option value="0.75">0,75 kg týdně</option>
-          <option value="1">1 kg týdně (rychle)</option>
-        </select>
-      </label>
+      <div class="row2">
+        <label class="field">Cílový tělesný tuk (%)
+          <input id="p-goal-fat" type="number" min="3" max="60" step="0.5" inputmode="decimal">
+        </label>
+        <label class="field">Tempo k cílové váze
+          <select id="p-pace">
+            <option value="0.25">0,25 kg týdně (pozvolna)</option>
+            <option value="0.5">0,5 kg týdně</option>
+            <option value="0.75">0,75 kg týdně</option>
+            <option value="1">1 kg týdně (rychle)</option>
+          </select>
+        </label>
+      </div>
       <label class="field">Oznámení po vážení
         <span class="with-button">
           <select id="p-notify"><option value="">Neposílat</option></select>
@@ -1131,6 +1174,21 @@
     } else {
       tiles.push(tile("Měření", String(points.filter((p) => p.t >= startT).length), "", "za zvolené období"));
     }
+    const fatGoal = state.data.goal_fat_percent;
+    const fatPoints = seriesOf("fat_percent");
+    if (fatGoal && fatPoints.length) {
+      const fat = weightPace(fatPoints, tau);
+      const left = fat.now.v - fatGoal;
+      let sub = "tuk " + fmt(fat.now.v) + " %, cíl " + fmt(fatGoal) + " %";
+      if (Math.abs(left) < 0.2) sub = "cíle je dosaženo (" + fmt(fatGoal) + " %)";
+      else if (fat.perWeek && Math.sign(fat.perWeek) === -Math.sign(left) && Math.abs(fat.perWeek) >= 0.02) {
+        const eta = new Date(Date.now() + Math.abs(left / fat.perWeek) * 7 * DAY);
+        sub += ", tímhle tempem " + eta.toLocaleDateString("cs", { month: "long", year: "numeric" });
+      } else if (fat.perWeek != null) {
+        sub += ", tempo " + signed(fat.perWeek, 2) + " %/týden";
+      }
+      tiles.push(tile("Tuk do cíle", fmt(Math.abs(left)), "%", sub));
+    }
     $("tiles").replaceChildren(...tiles);
   }
 
@@ -1295,7 +1353,8 @@
     card.append(wrap);
     const width = Math.max(280, $("charts").clientWidth - 24);
     const height = 180, left = 40, right = 10, top = 10, bottom = 22;
-    const goal = metric.key === "weight_kg" ? state.data.goal_weight_kg : null;
+    const goal = metric.key === "weight_kg" ? state.data.goal_weight_kg
+      : metric.key === "fat_percent" ? state.data.goal_fat_percent : null;
     const values = [...points.map((p) => p.v), ...trendIn.map((p) => p.v), ...(before && trendIn.length ? [before.v] : [])];
     let min = Math.min(...values), max = Math.max(...values);
     const showGoal = goal && goal >= min - 5 && goal <= max + 5;
@@ -1395,7 +1454,8 @@
     $("charts").replaceChildren(...chosen.map((m) => drawChart(m, startT, endT)));
     if (!chosen.length) $("charts").append(el("section", { className: "empty-chart", textContent: "Vyber nahoře, co grafovat." }));
     $("legend-trend").hidden = state.trend === "0";
-    $("legend-goal").hidden = !(state.data.goal_weight_kg && chosen.some((m) => m.key === "weight_kg"));
+    $("legend-goal").hidden = !chosen.some((m) => (m.key === "weight_kg" && state.data.goal_weight_kg)
+      || (m.key === "fat_percent" && state.data.goal_fat_percent));
   }
 
   // --- weight: list of measurements --------------------------------------------------
@@ -1639,6 +1699,8 @@
   const CONFIDENCE_NAMES = { high: "jistý", medium: "dost jistý", low: "nejistý" };
   const AMOUNTS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
   const FOOD_ICON = "M8.1 13.34l2.83-2.83L3.91 3.5a4.008 4.008 0 0 0 0 5.66l4.19 4.18zm6.78-1.81c1.53.71 3.68.21 5.27-1.38 1.91-1.91 2.28-4.65.81-6.12-1.46-1.46-4.2-1.1-6.12.81-1.59 1.59-2.09 3.74-1.38 5.27L3.7 19.87l1.41 1.41L12 14.41l6.88 6.88 1.41-1.41L13.41 13l1.47-1.47z";
+  const CAMERA_ICON = "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10z";
+  const GALLERY_ICON = "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z";
   const CLOSE_ICON = "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12Z";
   const photoUrl = (name) => "api/photo/" + name + location.search;
   const plain = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -1732,10 +1794,12 @@
   }
 
   // One pair of hidden file inputs for the whole page; whoever asks gets the files.
+  // many: the gallery lets several be chosen (else just one).
   let photoTarget = null;
-  function pickPhotos(camera, target) {
+  function pickPhotos(camera, target, many = false) {
     photoTarget = target;
     const input = $(camera ? "pick-camera" : "pick-gallery");
+    input.multiple = !camera && many;
     input.value = "";
     input.click();
   }
@@ -1760,11 +1824,72 @@
     }
   }
 
-  /** The intake that leads to the goal at the chosen pace (from the weight tab's balance), if known. */
-  function intakeTarget() {
-    if (!state.data) return null;
-    const b = energyBalance(state.data, seriesOf("weight_kg"), Number(state.trend) || 7);
-    return b.goal?.intake ?? null;
+  /** What the goal asks of each day: kcal below (−) or above (+) the day's burn, from the pace toward
+   *  the goal weight (0 = keep the weight; also when there is no goal or no weigh-in). */
+  function dailyAim() {
+    const d = state.data;
+    const points = d ? seriesOf("weight_kg") : [];
+    if (!d || !d.goal_weight_kg || !points.length) return { kcal: 0, kgWeek: 0, goal: null };
+    const left = d.goal_weight_kg - weightPace(points, Number(state.trend) || 7).now.v;
+    const kgWeek = (left > 0.3 ? 1 : left < -0.3 ? -1 : 0) * (d.goal_pace_kg_week || DEFAULT_PACE);
+    return { kcal: kgWeek * KCAL_PER_KG / 7, kgWeek, goal: d.goal_weight_kg };
+  }
+
+  /** A day's burn from Garmin. Today is not over yet, so it counts as the usual day (the average of
+   *  the last 4 weeks' complete days) until Garmin's figure so far passes that. null = unknown. */
+  function burnOf(day) {
+    const data = foodState.data;
+    const days = data.days || {};
+    if (day < data.today) return days[day]?.total_kcal ?? null;
+    const first = isoDay(Date.parse(data.today) - BALANCE_DAYS * DAY);
+    const usual = Object.entries(days).filter(([d, v]) => d >= first && d < data.today && v.total_kcal != null).map(([, v]) => v.total_kcal);
+    if (usual.length < 3) return null;
+    return Math.max(days[day]?.total_kcal ?? 0, usual.reduce((a, b) => a + b, 0) / usual.length);
+  }
+
+  /** Eaten against burned and the goal: {burn, balance (eaten − burn), target (intake that keeps to
+   *  the goal), diff (eaten − target), state: ok | under | over}. null without the day's burn. */
+  function dayVerdict(day, eaten) {
+    const burn = burnOf(day);
+    if (burn == null) return null;
+    const aim = dailyAim();
+    const target = burn + aim.kcal;
+    const diff = eaten - target;
+    return { burn, balance: eaten - burn, target, diff, aim, state: Math.abs(diff) <= 100 ? "ok" : diff < 0 ? "under" : "over" };
+  }
+
+  function drawToday(eaten) {
+    const data = foodState.data;
+    const v = dayVerdict(data.today, eaten.kcal);
+    const aim = dailyAim();
+    const figure = (label, value, unit) => el("div", { className: "figure" }, el("span", { textContent: label }),
+      el("b", {}, value, el("small", { textContent: unit ? " " + unit : "" })));
+    $("ft-numbers").replaceChildren(
+      figure("Snědeno", kcal(eaten.kcal), "kcal"),
+      figure(v && (data.days?.[data.today]?.total_kcal ?? 0) < v.burn ? "Výdej (odhad)" : "Výdej", v ? kcal(round10(v.burn)) : "–", v ? "kcal" : ""),
+      figure("Bilance", v ? signed(round10(v.balance), 0) : "–", v ? "kcal" : ""));
+    const pill = $("ft-pill");
+    pill.hidden = !v;
+    $("ft-meter").hidden = !v;
+    const aimText = aim.kgWeek ? `cíl ${signed(round10(aim.kcal), 0)} kcal/den (${signed(aim.kgWeek, 2)} kg/týden k ${fmt(aim.goal)} kg)`
+      : aim.goal ? `cíl udržet ${fmt(aim.goal)} kg` : "cíl udržet váhu (cílovou váhu nastavíš v profilu)";
+    if (!v) {
+      $("ft-text").textContent = "Výdej je z Garminu (denní kalorie). Připoj ho v Nastavení → Propojení a uvidíš, jestli jdeš na cíl. "
+        + aimText[0].toUpperCase() + aimText.slice(1) + ".";
+      return;
+    }
+    const left = round10(-v.diff);
+    pill.className = "pill " + (v.state === "over" ? "err" : "ok");
+    pill.textContent = v.state === "over" ? "přes cíl o " + kcal(round10(v.diff)) : v.state === "ok" ? "na cíli" : "zbývá " + kcal(left);
+    const share = Math.max(0, eaten.kcal / Math.max(v.target, 1));
+    const scale = Math.max(share, 1) * 1.05;
+    $("ft-meter").classList.toggle("over", v.state === "over");
+    $("ft-meter").querySelector("i").style.width = Math.min(100, share / scale * 100) + "%";
+    $("ft-meter").querySelector("b").style.left = (1 / scale * 100) + "%";
+    const now = (data.days?.[data.today]?.total_kcal ?? 0) < v.burn;
+    $("ft-text").textContent = aimText[0].toUpperCase() + aimText.slice(1) + `, takže dnes asi ${kcal(round10(v.target))} kcal`
+      + (v.state === "over" ? `; teď je to o ${kcal(round10(v.diff))} kcal víc.` : v.state === "ok" ? "; to je zhruba snědeno." : `; zbývá ${kcal(left)} kcal.`)
+      + (now ? " Výdej je zatím obvyklý den z posledních 4 týdnů, s pohybem navíc vzroste." : "");
   }
 
   function entryRow(e) {
@@ -1797,13 +1922,7 @@
 
     // tiles: today, and the average of the days with something logged (today only when it is all there is)
     const todayTotal = totals(byDay.get(today) || []);
-    const target = intakeTarget();
-    const todayCount = (byDay.get(today) || []).length;
-    let todaySub = todayCount ? "zapsáno položek: " + todayCount : "dnes zatím nic";
-    if (target) {
-      const left = Math.round((target - todayTotal.kcal) / 10) * 10;
-      todaySub = left >= 0 ? `zbývá ${kcal(left)} z cíle ~${kcal(round10(target))}` : `o ${kcal(-left)} přes cíl ~${kcal(round10(target))}`;
-    }
+    drawToday(todayTotal);
     const days = [...byDay.keys()].sort().reverse();
     const whole = days.filter((d) => d < today);
     const avgDays = whole.length ? whole : days;
@@ -1811,11 +1930,17 @@
     const avg = (key) => dayTotals.reduce((s, t) => s + t[key], 0) / (dayTotals.length || 1);
     const weight = state.data?.weighins?.length ? state.data.weighins[state.data.weighins.length - 1].weight_kg : null;
     const dayWord = (n) => n === 1 ? "den" : n < 5 ? "dny" : "dní";
+    // the average balance over complete days with both food and Garmin's burn
+    const balances = whole.map((d) => dayVerdict(d, totals(byDay.get(d)).kcal)).filter(Boolean);
+    const avgBalance = balances.length ? balances.reduce((s, v) => s + v.balance, 0) / balances.length : null;
+    const aim = dailyAim();
     $("food-tiles").replaceChildren(
-      tile("Dnes", kcal(todayTotal.kcal), "kcal", todaySub),
-      tile("Bílkoviny dnes", fmt(todayTotal.protein_g, 0), "g", `tuky ${fmt(todayTotal.fat_g, 0)} g · sacharidy ${fmt(todayTotal.carbs_g, 0)} g`),
       tile("Průměr za den", dayTotals.length ? kcal(avg("kcal")) : "–", "kcal",
         dayTotals.length ? `za ${dayTotals.length} ${dayWord(dayTotals.length)} se zápisem${whole.length ? ", bez dneška" : ""}` : "za období nic zapsáno"),
+      tile("Bilance za den", avgBalance == null ? "–" : signed(round10(avgBalance), 0), avgBalance == null ? "" : "kcal",
+        avgBalance == null ? "snědeno − výdej, potřebuje Garmin a celé dny se zápisem"
+          : `průměr za ${balances.length} ${dayWord(balances.length)}, cíl ${signed(round10(aim.kcal), 0)}`),
+      tile("Bílkoviny dnes", fmt(todayTotal.protein_g, 0), "g", `tuky ${fmt(todayTotal.fat_g, 0)} g · sacharidy ${fmt(todayTotal.carbs_g, 0)} g`),
       tile("Bílkoviny za den", dayTotals.length ? fmt(avg("protein_g"), 0) : "–", "g",
         dayTotals.length && weight ? fmt(avg("protein_g") / weight, 1) + " g na kg váhy" : "průměr"),
     );
@@ -1826,6 +1951,15 @@
       const card = el("section", {},
         el("div", { className: "day-head" }, el("h3", { textContent: dayLabel(d, today) }),
           el("span", { textContent: kcal(t.kcal) + " kcal · " + macros(t), title: MACROS_TITLE })));
+      const v = dayVerdict(d, t.kcal);
+      if (v) {
+        const word = v.state === "over" ? ["err", "přes cíl o " + kcal(round10(v.diff))]
+          : v.state === "ok" ? ["ok", "na cíli"]
+            : ["ok", (d === today ? "zbývá " : "pod cílem o ") + kcal(round10(-v.diff))];
+        card.append(el("div", { className: "verdict" },
+          `výdej ${d === today && v.burn > (foodState.data.days?.[d]?.total_kcal ?? 0) ? "~" : ""}${kcal(round10(v.burn))} · bilance ${signed(round10(v.balance), 0)} · `,
+          el("span", { className: word[0], textContent: word[1] })));
+      }
       for (const [meal, label] of MEALS) {
         const list = entries.filter((e) => e.meal === meal).sort((a, b) => a.eaten_at.localeCompare(b.eaten_at));
         if (!list.length) continue;
@@ -1840,8 +1974,9 @@
     }
     $("food-more").hidden = days.length <= foodState.daysShown;
     $("food-foot").textContent = (data.ai ? "" : "Rozpoznávání z fotky a textu je vypnuté: chybí API klíč Claude v konfiguraci doplňku. ")
-      + "B · T · S = bílkoviny, tuky, sacharidy. Klepnutím na jídlo změníš porci nebo ho smažeš."
-      + (target ? " Cíl je příjem, se kterým půjdeš k cílové váze tempem z profilu (záložka Váha)." : "");
+      + "B · T · S = bílkoviny, tuky, sacharidy. Klepnutím na jídlo změníš porci nebo ho smažeš. "
+      + "Výdej je celkový denní výdej z Garminu (klid + pohyb), bilance = snědeno − výdej. "
+      + "Cíl je bilance, se kterou půjdeš k cílové váze tempem z profilu (záložka Váha); ±100 kcal se počítá jako na cíli.";
   }
 
   for (const button of $("food-range").querySelectorAll("button")) {
@@ -1941,7 +2076,7 @@
       const mode = button.dataset.add;
       if (mode === "photo") {
         // the camera opens right away; the screen comes once there is a photo
-        pickPhotos(true, (files) => { startAdd("photo"); addShots(files); });
+        pickPhotos(true, (files) => { startAdd("photo"); addShots(files); }, true);
       } else if (mode === "manual") {
         startAdd("manual", [blankItem()]);
       } else {
@@ -1985,7 +2120,7 @@
   }
 
   $("fa-camera").addEventListener("click", () => pickPhotos(true, addShots));
-  $("fa-gallery").addEventListener("click", () => pickPhotos(false, addShots));
+  $("fa-gallery").addEventListener("click", () => pickPhotos(false, addShots, true));
 
   /** Ask Claude; its items replace the ones from its previous answer (the rest stays). */
   async function analyze(button, photos, text) {
@@ -2092,10 +2227,12 @@
         el("div", { className: "choice-main" }, name, el("div", { className: "choice-sub", textContent: subParts.join(" · ") })), remove),
       valuesLine);
     if (item.note) card.append(el("div", { className: "choice-sub", textContent: item.note }));
+    card.append(photoPick(item));
 
     // the values of one portion, to correct
     const edit = el("details", {}, el("summary", { textContent: item.name ? "Upravit hodnoty" : "Vyplň název a hodnoty" }));
     edit.open = !!item.open;
+    edit.addEventListener("toggle", () => { item.open = edit.open; });
     const input = (key, label, props) => {
       const box = el("input", { ...props, value: item[key] ?? "" });
       box.addEventListener("input", () => {
@@ -2124,6 +2261,37 @@
     card.append(foot);
     refresh();
     return card;
+  }
+
+  /** The item's picture: one of the photos sent to Claude (say the dish, not its label), its own
+   *  new photo, or none. The photos only used to read a label are not kept with the item. */
+  function photoPick(item) {
+    const choose = (photo) => { item.photo = photo; drawAdd(); };
+    const option = (photo, content, label) => {
+      const b = el("button", { type: "button", className: "pick-shot", title: label, ariaLabel: label }, content);
+      b.setAttribute("aria-pressed", String((item.photo || null) === photo));
+      b.addEventListener("click", () => choose(photo));
+      return b;
+    };
+    const shots = (addFlow.shots || []).filter((s) => s.name);
+    const own = item.photo && !shots.some((s) => s.name === item.photo) ? [item.photo] : [];
+    const pick = (camera) => pickPhotos(camera, (files) => {
+      item.photoBusy = "Nahrávám fotku…";
+      drawAdd();
+      uploadPhoto(files[0]).then((name) => { item.photo = name; item.photoBusy = null; })
+        .catch((err) => { item.photoBusy = "Fotka se nenahrála: " + err.message; })
+        .finally(drawAdd);
+    });
+    const camera = el("button", { type: "button", className: "pick-shot", title: "Vyfotit", ariaLabel: "Vyfotit" }, svgIcon(CAMERA_ICON));
+    camera.addEventListener("click", () => pick(true));
+    const gallery = el("button", { type: "button", className: "pick-shot", title: "Z galerie", ariaLabel: "Fotka z galerie" }, svgIcon(GALLERY_ICON));
+    gallery.addEventListener("click", () => pick(false));
+    const row = el("div", { className: "photo-pick" }, el("span", { textContent: "Fotka:" }),
+      ...shots.map((s, i) => option(s.name, el("img", { src: s.url, alt: "" }), "Fotka " + (i + 1))),
+      ...own.map((name) => option(name, el("img", { src: photoUrl(name), alt: "" }), "Vlastní fotka")),
+      option(null, "bez", "Bez fotky"), camera, gallery);
+    if (item.photoBusy) row.append(el("span", { textContent: item.photoBusy }));
+    return row;
   }
 
   function drawTotal() {
@@ -2169,7 +2337,7 @@
     try {
       const when = $("fa-when").value ? new Date($("fa-when").value) : new Date();
       await post("api/food/log", { eaten_at: when.toISOString(), meal: $("fa-meal").value,
-        items: items.map(({ open, fromAi, pickKey, uses, last_used, favorite, mine, ...rest }) => rest) });
+        items: items.map(({ open, fromAi, pickKey, uses, last_used, favorite, mine, photoBusy, ...rest }) => rest) });
       addFlow = { mode: null };
       leaveSub();
     } catch (err) {
@@ -2251,8 +2419,9 @@
     if (itemEdit.photo) $("fi-photo").src = photoUrl(itemEdit.photo);
     $("fi-unphoto").hidden = !itemEdit.photo;
     const ai = !!aiStatus();
-    $("fi-read").hidden = $("fi-read-hint").hidden = !ai;
-    $("fi-read").disabled = !itemEdit.photo;
+    $("fi-ai").hidden = !ai;
+    $("fi-read").disabled = itemEdit.reading || !itemEdit.photo;
+    $("fi-label-camera").disabled = $("fi-label-gallery").disabled = !!itemEdit.reading;
     $("fi-source").textContent = "zdroj: " + (FOOD_SOURCES[itemEdit.source] || "ručně");
   }
 
@@ -2299,29 +2468,37 @@
   $("fi-unphoto").addEventListener("click", () => { itemEdit.photo = null; drawItemPhoto(); });
   $("fi-photo").addEventListener("click", () => photoView($("fi-photo").src));
 
-  $("fi-read").addEventListener("click", async () => {
-    const button = $("fi-read");
-    button.disabled = true;
-    button.classList.add("busy");
+  /** Fill the form from a photo: the item's own picture, or a label photo that is only read. */
+  async function readItemPhoto(photos, label) {
+    itemEdit.reading = true;
+    drawItemPhoto();
     show($("fi-read-status"), "", "Claude čte fotku…");
     try {
-      const hint = "Jedna položka do knihovny." + ($("fi-name").value ? " Je to: " + $("fi-name").value : "")
-        + ($("fi-brand").value ? ", " + $("fi-brand").value : "");
-      const r = await post("api/food/analyze", { photos: [itemEdit.photo], text: hint });
+      const hint = "Jedna položka do knihovny." + (label ? " Fotky ukazují balení a etiketu s výživovými hodnotami." : "")
+        + ($("fi-name").value ? " Je to: " + $("fi-name").value : "") + ($("fi-brand").value ? ", " + $("fi-brand").value : "");
+      const r = await post("api/food/analyze", { photos, text: hint });
       const found = r.items[0];
       if (!found) throw new Error(r.message || "Claude na fotce jídlo nenašel.");
       fillItemForm({ ...found, photo: itemEdit.photo });
       itemEdit.source = found.source === "library" ? "manual" : found.source;
-      drawItemPhoto();
       show($("fi-read-status"), "ok", (found.source === "label" ? "Opsáno z etikety." : "Odhad, zkontroluj ho.")
         + (r.items.length > 1 ? " Claude našel víc jídel, vyplnil první." : "") + (found.note ? " " + found.note : ""));
     } catch (err) {
       show($("fi-read-status"), "err", err.message);
     } finally {
-      button.disabled = !itemEdit.photo;
-      button.classList.remove("busy");
+      itemEdit.reading = false;
+      drawItemPhoto();
     }
-  });
+  }
+  $("fi-read").addEventListener("click", () => readItemPhoto([itemEdit.photo], false));
+  const readLabel = (files) => {
+    show($("fi-read-status"), "", (files.length > 1 ? "Nahrávám fotky etikety…" : "Nahrávám fotku etikety…")
+      + (files.length > 4 ? " Najednou jdou nejvýš 4, beru první 4." : ""));
+    Promise.all(files.slice(0, 4).map(uploadPhoto)).then((names) => readItemPhoto(names, true))
+      .catch((err) => show($("fi-read-status"), "err", err.message));
+  };
+  $("fi-label-camera").addEventListener("click", () => pickPhotos(true, readLabel));
+  $("fi-label-gallery").addEventListener("click", () => pickPhotos(false, readLabel, true));
 
   function itemValues() {
     const values = { photo: itemEdit.photo, source: itemEdit.source, favorite: $("fi-favorite").checked };
@@ -2420,6 +2597,7 @@
       $("p-birth").max = new Date().toISOString().slice(0, 10);
       $("p-height").value = p.height_cm ?? "";
       $("p-goal").value = p.goal_weight_kg ?? "";
+      $("p-goal-fat").value = p.goal_fat_percent ?? "";
       $("p-pace").value = String(p.goal_pace_kg_week ?? DEFAULT_PACE);
       if (!$("p-pace").value) $("p-pace").value = String(DEFAULT_PACE);
       fillNotify(data.notify_services || [], p.notify || "");
@@ -2469,7 +2647,7 @@
     button.disabled = true;
     try {
       await post("api/profile", { sex: $("p-sex").value, birth_date: $("p-birth").value,
-        height_cm: $("p-height").value, goal_weight_kg: $("p-goal").value, goal_pace_kg_week: $("p-pace").value,
+        height_cm: $("p-height").value, goal_weight_kg: $("p-goal").value, goal_fat_percent: $("p-goal-fat").value, goal_pace_kg_week: $("p-pace").value,
         notify: $("p-notify").value });
       show($("p-status"), "ok", "Uloženo.");
       await loadProfile();
@@ -2753,7 +2931,8 @@
       return row;
     }
     const about = [SEX_NAMES[profile.sex], profile.height_cm && profile.height_cm + " cm",
-      profile.goal_weight_kg && "cíl " + fmt(profile.goal_weight_kg) + " kg"].filter(Boolean);
+      profile.goal_weight_kg && "cíl " + fmt(profile.goal_weight_kg) + " kg",
+      profile.goal_fat_percent && "cíl tuku " + fmt(profile.goal_fat_percent) + " %"].filter(Boolean);
     const links = (user.connections || []).map((c) => "Garmin" + (c.account ? " (" + c.account + ")" : "") + " – "
       + (c.status === "needs_login" ? "musí se přihlásit znovu" : c.last_error ? "chyba: " + c.last_error
         : "připojeno, synchronizace " + timeAgo(c.last_sync_at)));

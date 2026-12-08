@@ -152,6 +152,9 @@ půl cukru"); name_zh: the Chinese name from the package, menu or the usual one,
 - amount: how many such portions were eaten (two tea eggs: serving "1 vejce", amount 2). Usually 1.
 - All nutrition values are for ONE portion: kcal, protein_g, fat_g, carbs_g, and sugar_g, fiber_g \
 (g), sodium_mg (mg) when the label has them or you can estimate them reasonably, else null.
+- photo_index: which photo (0 = the first) shows this item best as food: the dish, the drink, the \
+package front; never a nutrition label or a menu. null when no photo shows the food itself (only \
+its label, or no photos). It becomes the item's picture in the diary.
 - note: one short sentence in Czech with what you assumed (portion, sugar level, what is in it), \
 or "".
 
@@ -181,11 +184,12 @@ ITEM_SCHEMA = {
         "source": {"type": "string", "enum": ["label", "estimate"]},
         "confidence": {"type": "string", "enum": list(CONFIDENCE)},
         "library_id": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        "photo_index": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
         "note": {"type": "string"},
     },
     "required": ["name", "name_zh", "brand", "serving", "serving_g", "amount", "kcal", "kcal_low", "kcal_high",
                  "protein_g", "fat_g", "carbs_g", "sugar_g", "fiber_g", "sodium_mg", "source", "confidence",
-                 "library_id", "note"],
+                 "library_id", "photo_index", "note"],
     "additionalProperties": False,
 }
 ANSWER_SCHEMA = {
@@ -259,7 +263,10 @@ class Food:
                 item["amount"] = number(raw.get("amount"), 0.05, 50, 2) or 1
                 item["note"] = "Podle knihovny."
             else:
-                raw = {**raw, "photo": names[0] if names else None}
+                # the photo of the food itself, not of its label (none when only the label was sent)
+                index = raw.get("photo_index")
+                photo = names[index] if isinstance(index, int) and 0 <= index < len(names) else None
+                raw = {**raw, "photo": photo}
                 try:
                     item = clean_item(raw, set(names))
                 except FoodError:
@@ -344,18 +351,18 @@ class Food:
                 {"name": "Rýže s dušeným vepřovým", "name_zh": "滷肉飯", "brand": "", "serving": "1 miska",
                  "serving_g": 250, "amount": 1, "kcal": 520, "kcal_low": 420, "kcal_high": 650, "protein_g": 16,
                  "fat_g": 22, "carbs_g": 64, "sugar_g": 6, "fiber_g": 1, "sodium_mg": 900, "source": "estimate",
-                 "confidence": "medium", "library_id": None, "note": "Střední miska, porce rýže asi 200 g."},
+                 "confidence": "medium", "library_id": None, "photo_index": 0, "note": "Střední miska, porce rýže asi 200 g."},
                 {"name": "Čaj s mlékem a tapiokou, půl cukru", "name_zh": "珍珠奶茶 半糖", "brand": "",
                  "serving": "1 kelímek 700 ml", "serving_g": 700, "amount": 1, "kcal": 450, "kcal_low": 380,
                  "kcal_high": 560, "protein_g": 4, "fat_g": 12, "carbs_g": 80, "sugar_g": 40, "fiber_g": None,
                  "sodium_mg": None, "source": "estimate", "confidence": "low", "library_id": None,
-                 "note": "Předpokládám 大杯 a 半糖."},
+                 "photo_index": None, "note": "Předpokládám 大杯 a 半糖."},
             ]}
         return {"message": "Testovací odpověď (dev bez klíče).", "items": [
             {"name": p[:60], "name_zh": "", "brand": "", "serving": "1 porce", "serving_g": None, "amount": 1,
              "kcal": 300 + 50 * i, "kcal_low": 220 + 50 * i, "kcal_high": 400 + 50 * i, "protein_g": 12, "fat_g": 10,
              "carbs_g": 40, "sugar_g": None, "fiber_g": None, "sodium_mg": None, "source": "estimate",
-             "confidence": "low", "library_id": None, "note": "Testovací odhad."}
+             "confidence": "low", "library_id": None, "photo_index": None, "note": "Testovací odhad."}
             for i, p in enumerate(parts)]}
 
     # --- photos ----------------------------------------------------------------------------------
